@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="dark">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<title>Sei spicchi</title>
+<title>Spicchiamma</title>
 <style>
 :root{
   --fondo:#12141c; --carta:#1d212d; --carta2:#282d3c; --bordo:#3b4256;
@@ -1742,7 +1742,7 @@ const Gioco = (function () {
 
   function messaggio(chiave, titolo, testo, ...bottoni) {
     if (!apriSchermo('msg:' + chiave)) return;
-    app.append(el('h1', null, 'Sei spicchi'), el('section', { class: 'carta' }, el('h2', null, titolo), testo && el('p', { class: 'tenue' }, testo), bottoni));
+    app.append(el('h1', null, 'Spicchiamma'), el('section', { class: 'carta' }, el('h2', null, titolo), testo && el('p', { class: 'tenue' }, testo), bottoni));
   }
   const vaiHome = (testo, cl) => el('a', { class: 'bottone ' + (cl || ''), href: base() }, testo || 'Crea una nuova partita');
 
@@ -1770,7 +1770,7 @@ const Gioco = (function () {
         el('label', null, 'Il tuo nome', nome),
         el('fieldset', null, el('legend', null, 'Il tuo colore'), el('div', { class: 'colori', role: 'radiogroup' }, modulo.colori)),
         modulo.bott, annulla && el('button', { type: 'button', onclick: annulla }, 'Annulla'));
-      app.append(el('h1', null, 'Sei spicchi'), ...(sopra || []), form);
+      app.append(el('h1', null, 'Spicchiamma'), ...(sopra || []), form);
     }
     aggiornaColori();
   }
@@ -1846,7 +1846,7 @@ const Gioco = (function () {
   }
   async function condividi() {
     if (!navigator.share) return copia();
-    try { await navigator.share({ title: 'Sei spicchi', text: 'Entra nella partita di Sei spicchi', url: link() }); }
+    try { await navigator.share({ title: 'Spicchiamma', text: 'Entra nella partita di Spicchiamma', url: link() }); }
     catch (e) { if (!e || e.name !== 'AbortError') copia(); }
   }
   function invito(conQr) {
@@ -1882,7 +1882,7 @@ const Gioco = (function () {
   function sala() {
     apriSchermo('sala', 'testa', 'invito', 'elenco', 'comandi');
     const ospite = sess.host, n = S.gioc.length, q = G.quantePedine(S);
-    zona('testa', 0, () => el('h1', null, 'Sei spicchi'));
+    zona('testa', 0, () => el('h1', null, 'Spicchiamma'));
     zona('invito', 0, () => el('section', { class: 'carta' }, el('h2', null, 'Invita gli altri'),
       el('p', { class: 'tenue' }, 'Inquadrano il codice con la fotocamera, oppure aprono il link.'), invito(true)));
     zona('elenco', [S.gioc.map(g => [g.p, g.n, g.c, g.on, S.squadre && g.sq]), S.squadre && S.nsq], () => {
