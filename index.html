@@ -1201,20 +1201,21 @@ const Gioco = (function () {
   setInterval(() => { try { musica(); } catch { } }, 150);
 
   /* voce: il file audio/<id>.mp3 se c'e' (id dal testo), altrimenti la voce italiana del telefono */
-  let indiceVoci = null, indiceChiesto = false;
+  let indiceVoci = null, indiceAttesa = null;
   function caricaIndice() {
-    if (indiceChiesto || !imp.voceOn) return;
-    indiceChiesto = true;
-    fetch('audio/indice.json').then(r => r.ok ? r.json() : []).then(x => {
+    if (!imp.voceOn || (indiceVoci && indiceVoci.size)) return Promise.resolve();
+    return indiceAttesa || (indiceAttesa = fetch('audio/indice.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : []).then(x => {
       indiceVoci = new Set((Array.isArray(x) ? x : x && Array.isArray(x.ids) ? x.ids : Object.keys(x || {})).filter(k => typeof k === 'string' && /^[0-9a-f]{12}$/.test(k)));
-    }).catch(() => { setTimeout(() => { indiceChiesto = false; }, 30000); });
+    }).catch(() => { }).then(() => { indiceAttesa = null; }));   // se non e' arrivato si richiede la volta dopo
   }
   async function idTesto(t) {
     const h = new Uint8Array(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(t)));
     return Array.from(h.slice(0, 6), x => x.toString(16).padStart(2, '0')).join('');
   }
   async function fileVoce(testo) { // suono pronto, o null
-    if (!indiceVoci || !indiceVoci.size || !suonabile()) return null;
+    if (!suonabile()) return null;
+    await Promise.race([caricaIndice(), new Promise(si => setTimeout(si, 3000))]);
+    if (!indiceVoci || !indiceVoci.size) return null;
     try {
       const id = await idTesto(testo);
       if (!indiceVoci.has(id)) return null;
@@ -1322,7 +1323,7 @@ const Gioco = (function () {
         el('option', { value: '' }, 'Automatica: maschile, se c\'è'), tutte.map(x => el('option', { value: x.voiceURI }, nomeCorto(x))));
       sel.value = tutte.some(x => x.voiceURI === imp.scelta) ? imp.scelta : '';
       boxVoce.replaceChildren(...(tutte.length ? [sel] : []), el('p', { class: 'tenue piccolo' }, v === undefined ? 'Sto ancora cercando le voci di questo telefono.' : v === null ? 'Su questo telefono non c\'è una voce italiana.'
-        : !tutte.some(maschile) ? 'Su questo telefono non trovo una voce italiana maschile: uso ' + v.name + '.' : 'In uso: ' + v.name + '.'));
+        : !tutte.some(maschile) ? 'Su questo telefono non trovo una voce italiana maschile: uso ' + v.name + '.' : 'Di riserva: ' + v.name + '.'));
     };
     scegliVoce(); if (window.speechSynthesis) speechSynthesis.onvoiceschanged = scegliVoce;
     const testa = el('h2', { tabindex: -1 }, 'Impostazioni audio');
@@ -1330,9 +1331,10 @@ const Gioco = (function () {
       interruttore(ruolo(), 'Audio di questo telefono', ruolo() === 'host' ? 'Suona solo il telefono di chi ospita, se gli altri non accendono il proprio.' : 'Di solito suona solo chi ospita. Accendilo se giocate lontani.'), cursore('gen', 'Volume generale'),
       interruttore('effOn', 'Effetti'), cursore('eff', 'Volume degli effetti'),
       interruttore('musOn', 'Musica'), cursore('mus', 'Volume della musica'),
-      interruttore('voceOn', 'Voce che legge le domande', suoVoce), cursore('voce', 'Volume della voce'), boxVoce,
+      interruttore('voceOn', 'Voce che legge le domande', suoVoce), cursore('voce', 'Volume della voce'),
+      el('p', { class: 'tenue piccolo' }, 'Le domande sono lette da una voce registrata, uguale su ogni telefono. La voce scelta qui sotto serve solo se la registrazione non si carica.'), boxVoce,
       interruttore('opz', 'Legge anche le quattro risposte', 'Solo con la voce del telefono: le registrazioni leggono la domanda.'),
-      el('button', { onclick: () => { sbloccaAudio(); suona('giusto'); if (vuoleVoce() && !(S && S.fase === 'domanda')) setTimeout(() => leggi('Questa è la voce che legge le domande.', []), 500); } }, 'Prova'),
+      el('button', { onclick: () => { sbloccaAudio(); suona('giusto'); if (vuoleVoce() && !(S && S.fase === 'domanda')) setTimeout(() => leggi((window.DOMANDE && window.DOMANDE[0] || {}).q || 'Questa è la voce che legge le domande.', []), 500); } }, 'Prova'),
       el('p', { class: 'tenue piccolo' }, 'Se non senti niente alza il volume del telefono; su iPhone controlla anche il tasto silenzioso.'),
       el('button', { class: 'primo', onclick: chiudi }, 'Chiudi')));
     fuori.classList.remove('nascosto'); document.addEventListener('keydown', esc); testa.focus();
