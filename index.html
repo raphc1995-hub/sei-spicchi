@@ -165,6 +165,11 @@ input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--accento)}
   display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;font-size:22px;line-height:1.25;font-weight:800;animation:targa .35s ease-out both}
 #festa svg{overflow:visible}
 #festa .nuovo{animation:incastra .6s .35s cubic-bezier(.3,1.5,.6,1) both}
+#festa.gran{animation-duration:6.5s}
+#festa.gran .targa{font-size:28px}
+.trofeo{overflow:visible;animation:alza .7s cubic-bezier(.3,1.5,.6,1) both}
+#coriandoli{position:fixed;inset:0;width:100%;height:100%;z-index:9;pointer-events:none;display:none}
+@keyframes alza{from{transform:translateY(40px) scale(.4) rotate(-12deg);opacity:0}}
 @keyframes festa{0%{opacity:0}8%{opacity:1}85%{opacity:1}100%{opacity:0}}
 @keyframes targa{from{transform:scale(.7)}}
 @keyframes incastra{from{transform:translate(var(--dx),var(--dy));opacity:0}}
@@ -177,6 +182,7 @@ input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--accento)}
 <main id="app"></main>
 <div id="richiamo" class="nascosto" aria-hidden="true">Tocca a te</div>
 <div id="festa" aria-hidden="true"></div>
+<canvas id="coriandoli" aria-hidden="true"></canvas>
 <div id="imposta" class="nascosto"></div>
 <div id="nota" role="status"></div>
 <noscript>Per giocare serve JavaScript attivo.</noscript>
@@ -1058,10 +1064,58 @@ const Gioco = (function () {
     voceDelPasso(); ridisegna();
   }
 
+  // La coppa con dentro la pedina di chi ha vinto.
+  function trofeo(p, i, lato) {
+    const oro = '#ffd23f', ombra = '#c98f12', manico = d => svg('path', { d, fill: 'none', stroke: ombra, 'stroke-width': 7, 'stroke-linecap': 'round' });
+    return svg('svg', { class: 'trofeo', width: lato, height: lato, viewBox: '-50 -46 100 100', 'aria-hidden': 'true' },
+      manico('M-29 -30C-54 -34 -48 2 -20 4'), manico('M29 -30C54 -34 48 2 20 4'),
+      svg('path', { d: 'M-32 -42H32C32 -6 20 14 0 18C-20 14 -32 -6 -32 -42Z', fill: oro }),
+      svg('path', { d: 'M-6 16H6L9 36H-9Z', fill: ombra }), svg('rect', { x: -25, y: 35, width: 50, height: 13, rx: 4, fill: oro }),
+      svg('g', { transform: 'translate(0 -18) scale(.95)' }, pedina(p, i, 20)));
+  }
+  // Coriandoli: due spari dai lati e una pioggia dall'alto. Non fermano i tocchi e finiscono da soli.
+  let corGiro = 0;
+  function coriandoli(durata) {
+    const tela = $('coriandoli'), g = tela.getContext && tela.getContext('2d');
+    if (!g || menoMoto.matches || document.hidden) return;
+    const giro = ++corGiro, W = innerWidth, A = innerHeight, k = Math.min(devicePixelRatio || 1, 2), col = ['#ffd23f', '#ffffff', ...G.CHIAVI.map(c => G.CAT[c].col)];
+    tela.width = W * k; tela.height = A * k; tela.style.display = 'block';
+    const u = Math.sqrt(A / 800), caso = (a, b) => a + Math.random() * (b - a);
+    const pezzi = Array.from({ length: 170 }, (_, i) => {
+      const sparo = i < 90, sx = i % 2;
+      return { nasce: sparo ? caso(0, 250) + (i % 3) * 900 : caso(0, durata * .6), x: sparo ? (sx ? W : 0) : caso(0, W), y: sparo ? A * .75 : -20,
+        vx: sparo ? (sx ? -1 : 1) * caso(.1, .75) * Math.max(W / 700, .6) : caso(-.04, .04), vy: sparo ? -caso(.65, 1.25) * u : caso(.12, .25),
+        l: caso(7, 13), h: caso(4, 8), a: caso(0, 6), va: caso(-.012, .012), f: caso(0, 6), c: col[i % col.length] };
+    });
+    let prima = performance.now(); const inizio = prima;
+    (function passo(ora) {
+      if (giro !== corGiro) return;
+      const eta = ora - inizio, dt = Math.min(Math.max(ora - prima, 0), 50); prima = ora;
+      if (eta > durata || document.hidden) { tela.style.display = 'none'; return; }
+      g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, W, A); g.globalAlpha = Math.min(1, (durata - eta) / 700);
+      for (const p of pezzi) {
+        if (eta < p.nasce) continue;
+        p.vy = Math.min(p.vy + .0011 * dt, .3); p.vx *= 1 - .0009 * dt; p.x += (p.vx + Math.sin(eta / 400 + p.f) * .03) * dt; p.y += p.vy * dt; p.a += p.va * dt;
+        g.save(); g.translate(p.x, p.y); g.rotate(p.a); g.scale(1, Math.cos(eta / 130 + p.f)); g.fillStyle = p.c; g.fillRect(-p.l / 2, -p.h / 2, p.l, p.h); g.restore();
+      }
+      requestAnimationFrame(passo);
+    })(prima);
+  }
+
   // Una volta sola: solo quando l'esito arriva in diretta dopo un passo precedente.
   let festaT;
   function festeggia() {
     const E = S.esito;
+    $('festa').classList.remove('gran');
+    if (S.fase === 'fine' && S.vince !== null) return coriandoli(4500);      // classifica: un'ultima pioggia
+    if (S.fase === 'esito' && S.vince !== null && !document.hidden) {        // vittoria: coppa e coriandoli per tutti
+      const v = S.ped[S.vince], mia = S.vince === G.indicePed(S, io);
+      $('festa').replaceChildren(el('div', { class: 'velo', style: 'background:#10121a' }), el('div', { class: 'targa', style: 'border-color:#ffd23f' },
+        trofeo(v, S.vince, 210), el('div', null, mia ? (S.squadre ? 'Avete vinto!' : 'Hai vinto!') : 'Vince ' + (S.squadre ? 'la ' + minuscola(v.n) : v.n) + '!')));
+      $('festa').classList.add('su', 'gran');
+      clearTimeout(festaT); festaT = setTimeout(() => { $('festa').classList.remove('su', 'gran'); $('festa').replaceChildren(); }, 6500);
+      return coriandoli(7000);
+    }
     if (document.hidden || S.fase !== 'esito' || !(E.preso || S.vince !== null)) return;
     const p = S.ped[S.turno], c = E.preso ? G.CAT[E.preso] : { col: '#ffd23f' }, j = G.RUOTA.indexOf(E.preso), r = 20;
     const pezzi = pedina(E.preso ? Object.assign({}, p, { sp: p.sp.filter(x => x !== E.preso) }) : p, S.turno, r);
@@ -2055,7 +2109,7 @@ const Gioco = (function () {
     apriSchermo('fine', 'testa', 'elenco', 'fuori', 'comandi');
     const v = S.vince === null ? null : S.ped[S.vince], mia = G.indicePed(S, io);
     zona('testa', [S.passo], () => el('section', { class: 'carta', style: 'align-items:center;text-align:center' },
-      v && torta(v, S.vince, 150), el('h1', null, !v ? 'Partita finita' : S.vince === mia ? (S.squadre ? 'Avete vinto' : 'Hai vinto') : 'Vince ' + (S.squadre ? 'la ' + minuscola(v.n) : v.n))));
+      v && trofeo(v, S.vince, 190), el('h1', null, !v ? 'Partita finita' : S.vince === mia ? (S.squadre ? 'Avete vinto' : 'Hai vinto') : 'Vince ' + (S.squadre ? 'la ' + minuscola(v.n) : v.n))));
     zona('elenco', [S.ped, S.gioc.map(x => [x.p, x.n])], () => [el('h2', { style: 'margin-bottom:8px' }, 'Classifica'),
       el('ol', { class: 'elenco' }, G.classifica(S).map(({ g: p, i }, k) => el('li', { class: k === 0 ? 'turno' : '' }, el('strong', null, (k + 1) + '.'), torta(p, i, 44),
         el('span', { class: 'cresci' }, el('span', { class: 'nome' }, p.n), i === mia && (S.squadre ? ' (la tua)' : ' (tu)'),
