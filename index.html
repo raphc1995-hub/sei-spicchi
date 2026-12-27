@@ -48,6 +48,7 @@ button:disabled{opacity:.55;cursor:default;transform:none}
 button:focus-visible,input:focus-visible,summary:focus-visible,a:focus-visible,select:focus-visible{
   outline:3px solid #fff;outline-offset:2px}
 button.mini{width:auto;min-height:44px;padding:6px 14px;font-size:15px;border-radius:11px}
+#cima button.mini{flex:none;white-space:nowrap;padding:6px 10px;font-size:14px}
 label{display:flex;flex-direction:column;gap:6px;font-weight:600}
 input[type=text]{font:inherit;font-size:18px;color:var(--testo);background:var(--fondo);
   border:2px solid var(--bordo);border-radius:12px;min-height:54px;padding:8px 14px;width:100%}
@@ -306,7 +307,7 @@ const Gioco = (function () {
     const H = {
       code, b, host: pub, giusta: null, segrete: {}, usate: {}, via: null, vivo: 0, modoMano: false,
       S: { v: 3, rev: 1, passo: 1, fase: 'sala', host: pub, modo: 'classica', finale: 'rapido', squadre: false, nsq: 2, altri: false, diff: 0,
-        gioc: [], ped: [], turno: 0, ri: false, cat: null, dado: null, dest: null, dom: null, scade: null, legge: false, asp: false, risp: [], esito: null, vince: null }
+        gioc: [], ped: [], turno: 0, ri: false, cat: null, dado: null, dest: null, dom: null, scade: null, legge: false, asp: false, pausa: false, risp: [], esito: null, vince: null }
     };
     entra(H, pub, { n: nome, c: col });
     return H;
@@ -378,7 +379,7 @@ const Gioco = (function () {
   function vai(S, fase) { S.fase = fase; S.passo++; }
 
   function pulisciTurno(H) {
-    Object.assign(H.S, { ri: false, cat: null, dado: null, dest: null, dom: null, scade: null, legge: false, asp: false, risp: [], esito: null });
+    Object.assign(H.S, { ri: false, cat: null, dado: null, dest: null, dom: null, scade: null, legge: false, asp: false, pausa: false, risp: [], esito: null });
     H.giusta = null; H.segrete = {};
   }
   // Nella squadra gioca il membro di turno; se e' scollegato, il primo compagno collegato dopo di lui.
@@ -517,7 +518,7 @@ const Gioco = (function () {
   const IN_CORSO = ['tira', 'muovi', 'categoria', 'domanda'];
   function sostituisci(H) {
     const S = H.S;
-    if (!IN_CORSO.includes(S.fase) || acceso(S, attivo(S))) return false;
+    if (S.pausa || !IN_CORSO.includes(S.fase) || acceso(S, attivo(S))) return false;
     const p = S.ped[S.turno], prima = p.t;
     membroCollegato(S, p);
     if (p.t === prima) return false;
@@ -542,8 +543,9 @@ const Gioco = (function () {
       gioc.push({ p: g.p, n: pulisciNome(g.n) || '?', c: g.c, sq: g.sq, on: !!g.on, ind: g.ind });
     }
     const s = { v: 3, rev: m.rev, passo: m.passo, fase: m.fase, host: m.host, modo: m.modo, finale: m.finale, squadre: !!m.squadre, nsq: m.nsq, altri: !!m.altri, diff: m.diff,
-      gioc, ped: [], turno: 0, ri: !!m.ri, cat: null, dado: null, dest: null, dom: null, scade: null, legge: false, asp: false, risp: [], esito: null, vince: null };
+      gioc, ped: [], turno: 0, ri: !!m.ri, cat: null, dado: null, dest: null, dom: null, scade: null, legge: false, asp: false, pausa: false, risp: [], esito: null, vince: null };
     if (s.fase === 'sala' || s.fase === 'chiusa') return s;
+    s.pausa = !!m.pausa && s.fase !== 'fine';
     if (!Array.isArray(m.ped) || !m.ped.length || m.ped.length > MAXG) return null;
     const liberi = new Set(gioc.map(g => g.p)), chiavi = new Set();
     for (const p of m.ped) {
@@ -625,8 +627,16 @@ const Gioco = (function () {
       case 'salta':
         if (m.passo !== S.passo || !IN_CORSO.includes(S.fase)) return false;
         passa(H); return true;
+      case 'pausa': {                                    // il tempo si ferma; alla ripresa si restituisce tutto
+        if (!!m.on === !!S.pausa || (m.on && ((!IN_CORSO.includes(S.fase) && S.fase !== 'esito') || S.vince !== null))) return false;
+        S.pausa = !!m.on; H.via = null;
+        if (m.on) { H.pausaDa = ora; return true; }
+        if (S.scade !== null) S.scade += Math.max(0, ora - (H.pausaDa || ora));
+        if (S.legge) { S.legge = false; S.scade = Math.min(S.scade, ora + TEMPO); } // la voce si era interrotta
+        return true;
+      }
       case 'letta':                                      // fine della lettura: il tempo parte adesso
-        if (S.fase !== 'domanda' || !S.legge) return false;
+        if (S.pausa || S.fase !== 'domanda' || !S.legge) return false;
         S.legge = false; S.scade = Math.min(S.scade, ora + TEMPO); return true;
       case 'compagno': {
         const p = S.ped[S.turno];
@@ -634,10 +644,10 @@ const Gioco = (function () {
         p.t = (p.t + 1) % p.m.length; membroCollegato(S, p); S.passo++; return true;
       }
       case 'caso': // gli avversari non scelgono: decide la sorte
-        if (m.passo !== S.passo || S.fase !== 'categoria' || !S.cat.fin) return false;
+        if (S.pausa || m.passo !== S.passo || S.fase !== 'categoria' || !S.cat.fin) return false;
         chiedi(H, CHIAVI[rnd(6)], true, dom, ora, rnd, mem); return true;
     }
-    if (m.passo !== S.passo || !S.ped.length) return false; // doppio tocco o messaggio arrivato tardi
+    if (S.pausa || m.passo !== S.passo || !S.ped.length) return false; // in pausa, doppio tocco o messaggio arrivato tardi
     const mia = indicePed(S, pub), tocca = pub === attivo(S), p = S.ped[S.turno];
     switch (m.t) {
       case 'tira':
@@ -684,6 +694,7 @@ const Gioco = (function () {
   function batti(H, ora) {
     const S = H.S, buco = H.vivo ? ora - H.vivo : 0, reso = buco > 4000 ? buco : 0;
     let cambiato = false;
+    if (S.pausa) { H.vivo = ora; H.via = null; return false; }
     if (S.fase === 'domanda' || S.fase === 'esito') {
       if (reso) { S.scade += reso; cambiato = true; }
       if (S.legge && ora >= S.scade - TEMPO) { S.legge = false; cambiato = true; }
@@ -990,7 +1001,7 @@ const Gioco = (function () {
   /* ---------- intenzioni ---------- */
   function agisci(pub, m) { H.leggo = potraLeggere(); return G.azione(H, pub, m, window.DOMANDE, Date.now(), rnd, sentite); }
   let attesa = null, cambioPasso = 0;
-  const DI_GIOCO = ['tira', 'muovi', 'categoria', 'caso', 'rispondi', 'avanti', 'avvia', 'sala', 'salta', 'compagno'];
+  const DI_GIOCO = ['pausa', 'tira', 'muovi', 'categoria', 'caso', 'rispondi', 'avanti', 'avvia', 'sala', 'salta', 'compagno'];
   const bloccato = () => !!attesa && !!S && attesa.passo === S.passo && Date.now() - attesa.t < 4000;
   function fai(t, extra, confermato) {
     if (bloccato()) return;
@@ -1131,6 +1142,11 @@ const Gioco = (function () {
   }
 
   function segnala(prima) {
+    if (prima && S && prima.passo === S.passo && !!prima.pausa !== !!S.pausa) { // pausa e ripresa non cambiano passo
+      cambioPasso = Date.now(); cima();
+      if (S.pausa) zitta(); else voceDelPasso();
+      nota(S.pausa ? 'Partita in pausa: il tempo è fermo' : 'Si riprende');
+    }
     if (!S || (prima && prima.passo === S.passo)) return;
     cambioPasso = Date.now(); giro = null;
     if ((S.fase === 'domanda' || S.fase === 'esito') && G.indice(S, io) >= 0) ricorda();
@@ -1148,7 +1164,7 @@ const Gioco = (function () {
     const mia = S ? G.indicePed(S, io) : -1;
     const tocca = !!S && mia >= 0 && !inCammino() && (S.fase === 'categoria' && S.cat.fin ? mia !== S.turno
       : ['tira', 'muovi', 'categoria'].includes(S.fase) && G.attivo(S) === io);
-    const su = tocca && !fermo && schermo === 'gioco' && Date.now() - cambioPasso >= 25000, z = $('z-pannello');
+    const su = tocca && !S.pausa && !fermo && schermo === 'gioco' && Date.now() - cambioPasso >= 25000, z = $('z-pannello');
     if (su && !richiamato) vibra();
     richiamato = su;
     if (z) z.classList.toggle('richiamo', su);
@@ -1372,20 +1388,22 @@ const Gioco = (function () {
   let domandaLetta = null;
   function voceDelPasso() {
     if (!S || S.fase !== 'domanda') { domandaLetta = null; zitta(); return; }
-    if (inCammino() || domandaLetta === S.dom.q) return;
+    if (S.pausa || inCammino() || domandaLetta === S.dom.q) return;
     domandaLetta = S.dom.q;
     if (potraLeggere()) leggi(S.dom.q, imp.opz ? S.dom.o : []);
   }
 
   /* barra in alto e impostazioni, in ogni schermata */
+  const pausabile = () => !!sess && sess.host && !fermo && !!S && S.vince === null && ['tira', 'muovi', 'categoria', 'domanda', 'esito'].includes(S.fase);
+  const alternaPausa = () => fai('pausa', { on: !S.pausa });
   function cima() {
-    const muto = audioAcceso() && !(ctx && ctx.state === 'running'), c = $('cima'), f = [audioAcceso(), muto].join();
+    const muto = audioAcceso() && !(ctx && ctx.state === 'running'), c = $('cima'), f = [audioAcceso(), muto, pausabile(), pausabile() && S.pausa].join();
     if (c.dataset.f === f) return;
     c.dataset.f = f;
     c.replaceChildren(el('div', null, el('button', { class: 'mini', 'aria-pressed': String(audioAcceso()), onclick: () => {
       if (muto) { sbloccaAudio(); return; }
       imp[ruolo()] = !imp[ruolo()]; regola(); sbloccaAudio(); if (!audioAcceso()) zitta(); else suona('giusto');
-    } }, muto ? 'Tocca per l\'audio' : audioAcceso() ? 'Audio: acceso' : 'Audio: spento'), el('button', { class: 'mini', onclick: impostazioni }, 'Impostazioni')));
+    } }, muto ? 'Tocca per l\'audio' : audioAcceso() ? 'Audio: acceso' : 'Audio: spento'), pausabile() && el('button', { class: 'mini', 'aria-pressed': String(!!S.pausa), onclick: alternaPausa }, S.pausa ? 'Riprendi' : 'Pausa'), el('button', { class: 'mini', onclick: impostazioni }, 'Impostazioni')));
   }
   function impostazioni() {
     const fuori = $('imposta'), prima = document.activeElement;
@@ -1991,15 +2009,15 @@ const Gioco = (function () {
     if (apriSchermo('gioco', 'pannello', 'segrete', 'tab', 'vista', 'mete', 'elenco', 'strumenti')) tab = null;
     const p = S.ped[S.turno], mia = G.indicePed(S, io), tocca = G.attivo(S) === io, blocco = bloccato(), via = inCammino();
     const persone = S.gioc.map(x => [x.p, x.n, x.on]);
-    zona('pannello', [S.passo, S.fase, blocco, sess.host, S.turno, S.ped.map(x => [x.k, x.m, x.t]), persone, via, S.altri && miaSegreta()], () => pannello(p, mia, tocca, blocco));
+    zona('pannello', [S.passo, S.fase, S.pausa, blocco, sess.host, S.turno, S.ped.map(x => [x.k, x.m, x.t]), persone, via, S.altri && miaSegreta()], () => pannello(p, mia, tocca, blocco));
     // sta in una zona sua: chi risponde in segreto non fa ridisegnare i tasti sotto il dito di chi e' di turno
-    zona('segrete', [S.altri && S.fase === 'domanda' && !via, S.risp, persone], () => S.altri && S.fase === 'domanda' && !via &&
+    zona('segrete', [S.altri && !S.pausa && S.fase === 'domanda' && !via, S.risp, persone], () => S.altri && !S.pausa && S.fase === 'domanda' && !via &&
       el('p', { class: 'tenue piccolo' }, S.risp.length ? 'Hanno già risposto: ' + S.risp.map(nomeDi).join(', ') : 'Gli altri rispondono in segreto.'));
     if (!tab) zone.tab.e.append(creaTabellone());
     // durante la domanda, sul telefono in verticale, il tabellone lascia il posto alle risposte; dove c'e' spazio di fianco resta
-    for (const z of [zone.tab.e, zone.vista.e]) z.classList.toggle('riposa', (S.fase === 'domanda' || S.fase === 'esito') && !via);
-    aggiornaTabellone(tocca && !via);
-    zona('mete', [S.passo, S.fase, tocca, blocco], () => S.fase === 'muovi' && tocca && el('div', { class: 'scelte' }, S.dest.map((a, k) => {
+    for (const z of [zone.tab.e, zone.vista.e]) z.classList.toggle('riposa', (S.fase === 'domanda' || S.fase === 'esito') && !via && !S.pausa);
+    aggiornaTabellone(tocca && !via && !S.pausa);
+    zona('mete', [S.passo, S.fase, S.pausa, tocca, blocco], () => !S.pausa && S.fase === 'muovi' && tocca && el('div', { class: 'scelte' }, S.dest.map((a, k) => {
       const n = G.CASELLE[a], d = descrivi(a);
       return el('button', { disabled: blocco, onclick: () => fai('muovi', { a }) }, el('span', { class: 'numeretto' }, String(k + 1)),
         el('span', { class: 'cresci' }, n.c && etichetta(n.c), d && el('span', { class: 'nota2' + (d === 'Vale lo spicchio' ? ' vale' : '') }, d)));
@@ -2018,6 +2036,10 @@ const Gioco = (function () {
     const mioTurno = mia === S.turno, nome = nomeDi(G.attivo(S));
     const titolo = tocca ? 'Tocca a te' : 'Tocca ' + aChi(p);
     const compagni = S.squadre && p.m.length > 1;
+    // in pausa la domanda si nasconde: nessuno guadagna tempo per pensarci
+    if (S.pausa) return el('section', { class: 'carta stretta', 'aria-live': 'polite' }, el('div', { class: 'riga' }, torta(p, S.turno, 54), el('div', { class: 'cresci' },
+      el('h2', null, 'Partita in pausa'), el('p', { class: 'tenue piccolo' }, titolo + '. Il tempo è fermo' + (sess.host ? '.' : ': si riprende quando lo decide chi ospita.')))),
+      sess.host && el('button', { class: 'primo', onclick: alternaPausa }, 'Riprendi'));
     const salta = sess.host && !pedAccesa(p) && S.fase !== 'esito' &&
       el('button', { onclick: () => fai('salta') }, `${S.squadre ? p.n + ': tutti scollegati' : p.n + ' è scollegato'}, salta il turno`);
     const carta = (...x) => el('section', { class: 'carta stretta', 'aria-live': 'polite' }, x, salta);
@@ -2081,8 +2103,9 @@ const Gioco = (function () {
 
   function strumenti(p, mia) {
     const inCorso = S.fase !== 'esito', saltabile = sess.host && S.turno !== mia && inCorso, cambio = sess.host && S.squadre && p.m.length > 1 && inCorso;
-    zona('strumenti', [saltabile, cambio, p.n, sess.host, S.gioc.map(x => [x.p, x.n])], () => sess.host && el('details', { open: strumentiAperti, ontoggle() { strumentiAperti = this.open; } },
-      el('summary', null, 'Chi ospita: concludi o cambia partita'), el('div', null,
+    zona('strumenti', [S.pausa, pausabile(), saltabile, cambio, p.n, sess.host, S.gioc.map(x => [x.p, x.n])], () => sess.host && el('details', { open: strumentiAperti, ontoggle() { strumentiAperti = this.open; } },
+      el('summary', null, 'Chi ospita: pausa, concludi o cambia partita'), el('div', null,
+        pausabile() && el('button', { onclick: alternaPausa }, S.pausa ? 'Riprendi la partita' : 'Metti in pausa'),
         cambio && el('button', { onclick: () => fai('compagno') }, 'Fai giocare un compagno'),
         saltabile && el('button', { onclick: () => { if (confirm('Saltare il turno di ' + p.n + '?')) fai('salta', null, true); } }, 'Salta il turno di ' + p.n),
         S.gioc.filter(x => x.p !== S.host).map(x => el('button', { onclick: () => togliInGioco(x) }, `Togli ${x.n} dalla partita`)),
