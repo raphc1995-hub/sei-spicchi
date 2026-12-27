@@ -490,9 +490,14 @@ const Gioco = (function () {
       const grado = x => { const l = Math.min(...liv.map(y => Math.abs(x.l - y))); return l > 1 ? 4 : l + (quando(x) ? 2 : 0); };
       const meglio = Math.min(...libere.map(grado));
       libere = libere.filter(x => grado(x) === meglio);
-      // Due livelli: prima si estrae il livello, meta' e meta', perche' le difficili sono di meno.
-      const ci = liv.filter(y => libere.some(x => x.l === y));
-      if (ci.length > 1) { const y = ci[rnd(ci.length)]; libere = libere.filter(x => x.l === y); }
+    } else if (libere.some(x => !quando(x))) libere = libere.filter(x => !quando(x));
+    // Prima si estrae il livello: con due meta' e meta', con tutti 30% facili, 50% medie, 20% difficili.
+    const ci = liv.filter(y => libere.some(x => x.l === y));
+    if (ci.length > 1) {
+      const peso = y => liv.length < 3 ? 1 : [0, 3, 5, 2][y];
+      let k = rnd(ci.reduce((s, y) => s + peso(y), 0));
+      const y = ci.find(y => (k -= peso(y)) < 0);
+      libere = libere.filter(x => x.l === y);
     }
     const prima = Math.min(...libere.map(quando));
     libere = libere.filter(x => quando(x) <= (prima && prima + SERATA));
