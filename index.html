@@ -399,7 +399,8 @@ const Gioco = (function () {
     else vai(S, 'tira');
   }
   /* Domanda finale: la categoria la votano gli avversari (a squadre, ogni persona ha un voto). Vince la piu' votata;
-     a pari merito si rivota una volta sola fra le prime, poi decide la sorte. I voti stanno in H.segrete, S.risp dice solo chi ha votato. */
+     a pari merito si rivota una volta sola fra le prime, ma solo se qualcuna resta fuori (2-2-1): chi l'aveva votata
+     puo' spostare la parita'. Se le votate sono tutte pari (2-2) o lo spareggio e' ancora pari, decide la sorte. I voti stanno in H.segrete, S.risp dice solo chi ha votato. */
   function apriVoto(H, opz, giro, prima) {
     const S = H.S;
     S.cat = { fin: true, giro, opz: opz.slice(), prima };
@@ -411,7 +412,7 @@ const Gioco = (function () {
     const S = H.S, { opz, giro } = S.cat, voti = Object.values(H.segrete), conta = {};
     for (const c of voti) conta[c] = (conta[c] || 0) + 1;
     const max = Math.max(0, ...Object.values(conta)), prime = opz.filter(c => (conta[c] || 0) === max);
-    if (prime.length > 1 && max && giro === 1) return apriVoto(H, prime, 2, conta);
+    if (prime.length > 1 && prime.length < Object.keys(conta).length && giro === 1) return apriVoto(H, prime, 2, conta);
     const sorte = prime.length > 1;
     chiedi(H, sorte ? prime[rnd(prime.length)] : prime[0], true, dom, ora, rnd, mem);
     S.dom.voto = { n: max, tot: voti.length, sorte };
@@ -2141,7 +2142,7 @@ const Gioco = (function () {
             (esclusi.length ? ' Fuori: ' + esclusi.map(c => catN(c) + ' ' + voti(prima[c])).join(', ') + '.' : '')),
           posso && el('div', { class: 'categorie' }, G.RUOTA.filter(c => S.cat.opz.includes(c)).map(c => el('button', colore(c, { class: c === voto ? 'votata' : '', 'aria-pressed': String(c === voto), onclick: () => vota(c) }),
             c === voto ? '✓ ' + G.CAT[c].n : G.CAT[c].n))),
-          !solo && el('p', { class: 'tenue piccolo' }, voto !== null && posso ? 'Hai votato: puoi cambiare finché votano gli altri.' : bis ? 'Se finisce ancora pari decide la sorte.' : 'Vince la più votata; se c\'è parità si rivota fra le prime.'),
+          !solo && el('p', { class: 'tenue piccolo' }, voto !== null && posso ? 'Hai votato: puoi cambiare finché votano gli altri.' : bis ? 'Se finisce ancora pari decide la sorte.' : 'Vince la più votata. In parità: spareggio o sorteggio.'),
           el('p', { class: 'tenue piccolo', id: 'fravoto', 'aria-live': 'off' }, ''));
       }
       const scelgo = tocca, sotto = (tocca ? 'Sei al centro: scegli la categoria.' : (S.squadre ? nome + ' è' : 'È') + ' al centro e sceglie la categoria. ' + dopo);
@@ -2151,7 +2152,7 @@ const Gioco = (function () {
     const segreto = S.altri && !mioTurno && mia >= 0, sceltaMia = segreto ? miaSegreta() : null; // -1: data, ma non so piu' quale
     const anchio = !segreto || E ? '' : sceltaMia === null ? '. Rispondi anche tu, in segreto' : '. Hai risposto: puoi cambiare finché c\'è tempo';
     const sopra = el('div', { class: 'riga' }, el('div', { class: 'cresci' }, etichetta(D.c), D.fin && el('strong', null, ' Domanda finale'),
-      D.voto && !E && el('p', { class: 'tenue piccolo', style: 'margin-top:4px' }, !D.voto.n ? 'Nessun voto: categoria estratta a sorte' : D.voto.sorte ? 'Ancora parità: categoria estratta a sorte' : D.voto.tot > 1 ? `Categoria votata da ${D.voto.n} su ${D.voto.tot}` : 'Categoria scelta dall\'avversario'),
+      D.voto && !E && el('p', { class: 'tenue piccolo', style: 'margin-top:4px' }, !D.voto.n ? 'Nessun voto: categoria estratta a sorte' : D.voto.sorte ? 'Parità nei voti: categoria estratta a sorte' : D.voto.tot > 1 ? `Categoria votata da ${D.voto.n} su ${D.voto.tot}` : 'Categoria scelta dall\'avversario'),
       el('p', { class: 'tenue piccolo', style: 'margin-top:4px' }, tocca ? (compagni ? 'Consultatevi: rispondi tu' : 'Rispondi tu') : mioTurno ? `Consultatevi: risponde ${nome}` : 'Risponde ' + nome + (S.squadre ? ', ' + minuscola(p.n) : '') + anchio + (dopo && !E ? '. ' + dopo : ''))),
       !E && el('span', { class: 'secondi', id: 'secondi' }, ''));
     const quesito = el('p', { class: 'domanda' }, D.q);
