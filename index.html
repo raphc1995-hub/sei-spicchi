@@ -572,7 +572,7 @@ const Gioco = (function () {
       s.dom = { c: d.c, q: d.q, o: d.o.slice(), fin: !!d.fin };
       if (!int(m.scade, 0, M)) return null;
       s.scade = m.scade;
-      // risponde in segreto solo chi c'e', una volta sola, e mai la pedina di turno
+      // risponde in segreto solo chi c'e', contato una volta sola, e mai la pedina di turno
       const segreti = x => Array.isArray(x) && (s.altri || !x.length) && new Set(x).size === x.length &&
         x.every(p => gioc.some(g => g.p === p) && !s.ped[s.turno].m.includes(p));
       if (s.fase === 'domanda') { if (!segreti(m.risp)) return null; s.risp = m.risp.slice(); s.legge = !!m.legge; }
@@ -659,9 +659,11 @@ const Gioco = (function () {
         risolvi(H, m.i, ora); return true;
       // Le due che seguono non cambiano il numero di passo: non annullano mai il tocco di un altro.
       case 'segreta':
-        if (!S.altri || S.fase !== 'domanda' || mia < 0 || mia === S.turno || pub in H.segrete || ora > S.scade + TOLLERANZA ||
+        if (!S.altri || S.fase !== 'domanda' || mia < 0 || mia === S.turno || H.segrete[pub] === m.i || ora > S.scade + TOLLERANZA ||
           !Number.isInteger(m.i) || m.i < 0 || m.i > 3) return false;
-        H.segrete[pub] = m.i; S.risp.push(pub); return true;
+        H.segrete[pub] = m.i;                            // finche' c'e' tempo si puo' cambiare: vale l'ultima
+        if (!S.risp.includes(pub)) S.risp.push(pub);
+        return true;
       case 'aspetta':
         if (S.fase !== 'esito' || S.asp) return false;
         S.asp = true; S.scade += ASPETTA - ESITO; return true;
@@ -1013,7 +1015,7 @@ const Gioco = (function () {
     return mia && Date.now() - mia.t < 4000 ? mia.i : null;
   }
   function rispondiInSegreto(i) {
-    if (miaSegreta() !== null) return;
+    if (miaSegreta() === i) return;                // stessa risposta: niente da mandare
     const prima = segreta;
     segreta = { q: S.dom.q, i, t: Date.now() };
     if (!manda('segreta', { i })) segreta = prima;
@@ -1655,7 +1657,7 @@ const Gioco = (function () {
             n >= 7 && el('span', { class: 'nota2 vale' }, 'Consigliato: si aspetta molto meno.'))),
           S.squadre && el('div', { class: 'riga' }, quante, el('button', { class: 'cresci', onclick: () => fai('opz', { mescola: true }) }, 'Rimescola'))),
         el('fieldset', null, el('legend', null, 'Mentre si aspetta'),
-          el('label', { class: 'spunta' }, altri, el('span', null, 'Rispondono anche gli altri', el('span', { class: 'nota2' }, 'In segreto, mentre pensa chi è di turno. Non dà spicchi e non cambia i turni.'),
+          el('label', { class: 'spunta' }, altri, el('span', null, 'Rispondono anche gli altri', el('span', { class: 'nota2' }, 'In segreto, mentre pensa chi è di turno, e possono cambiare idea finché non risponde. Non dà spicchi e non cambia i turni.'),
             q >= 6 && el('span', { class: 'nota2 vale' }, 'Consigliato: siete in tanti.')))),
         !nDom && el('p', { class: 'male' }, 'Le domande non si sono caricate. Ricarica la pagina.'),
         el('button', { class: 'primo', disabled: q < 2 || !nDom, onclick: () => fai('avvia') },
@@ -1990,7 +1992,7 @@ const Gioco = (function () {
     }
     const D = S.dom, E = S.esito, lett = 'ABCD';
     const segreto = S.altri && !mioTurno && mia >= 0, sceltaMia = segreto ? miaSegreta() : null; // -1: data, ma non so piu' quale
-    const anchio = !segreto || E ? '' : sceltaMia === null ? '. Rispondi anche tu, in segreto' : '. Hai risposto';
+    const anchio = !segreto || E ? '' : sceltaMia === null ? '. Rispondi anche tu, in segreto' : '. Hai risposto: puoi cambiare finché c\'è tempo';
     const sopra = el('div', { class: 'riga' }, el('div', { class: 'cresci' }, etichetta(D.c), D.fin && el('strong', null, ' Domanda finale'),
       el('p', { class: 'tenue piccolo', style: 'margin-top:4px' }, tocca ? (compagni ? 'Consultatevi: rispondi tu' : 'Rispondi tu') : mioTurno ? `Consultatevi: risponde ${nome}` : 'Risponde ' + nome + (S.squadre ? ', ' + minuscola(p.n) : '') + anchio + (dopo && !E ? '. ' + dopo : ''))),
       !E && el('span', { class: 'secondi', id: 'secondi' }, ''));
@@ -1998,9 +2000,9 @@ const Gioco = (function () {
     if (!E) return carta(sopra, el('div', { class: 'barra' }, el('i', { id: 'barra' })), quesito,
       el('div', { class: 'opzioni' }, D.o.map((o, i) => tocca
         ? el('button', { class: 'opzione', disabled: blocco, onclick: () => fai('rispondi', { i }) }, el('span', { class: 'lettera' }, lett[i]), el('span', { class: 'cresci' }, o))
-        : segreto && sceltaMia === null
-          ? el('button', { class: 'opzione', onclick: () => rispondiInSegreto(i) }, el('span', { class: 'lettera' }, lett[i]), el('span', { class: 'cresci' }, o))
-          : el('div', { class: 'opzione' + (i === sceltaMia ? ' mia' : '') }, el('span', { class: 'lettera' }, lett[i]), el('span', { class: 'cresci' }, o), i === sceltaMia && el('span', { class: 'verdetto' }, 'La tua')))));
+        : segreto
+          ? el('button', { class: 'opzione' + (i === sceltaMia ? ' mia' : ''), 'aria-pressed': String(i === sceltaMia), onclick: () => rispondiInSegreto(i) }, el('span', { class: 'lettera' }, lett[i]), el('span', { class: 'cresci' }, o), i === sceltaMia && el('span', { class: 'verdetto' }, 'La tua'))
+          : el('div', { class: 'opzione' }, el('span', { class: 'lettera' }, lett[i]), el('span', { class: 'cresci' }, o)))));
     const prossimo = G.succ(S), tu = mioTurno && !S.squadre;
     const esito = E.ok ? 'Risposta giusta' : E.scelta === null ? 'Tempo scaduto' : 'Risposta sbagliata';
     let poi = '';
