@@ -250,7 +250,8 @@ const Gioco = (function () {
   const ESITO = 8000, ASPETTA = 60000, ASSENTE = 45000, LETTURA = 20000, VOTO = 30000, SCENA = 13500; // dopo l'esito; con "Aspetta"; turno di chi e' scollegato; lettura a voce, al massimo
   const SERATA = 8 * 3600e3;                            // domande sentite entro 8 ore: stessa serata
   const MODI = ['classica', 'breve', 'veloce'], FINALI = ['rapido', 'classico'];
-  const LIVELLI = [0, 1, 2, 3];                          // difficolta': 0 generale, 1 facile, 2 media, 3 difficile
+  // difficolta': 0 tutte, 1 facili, 2 medie, 3 difficili, 4 facili e medie, 5 facili e difficili, 6 medie e difficili
+  const GRADI = [[1, 2, 3], [1], [2], [3], [1, 2], [1, 3], [2, 3]], LIVELLI = GRADI.map((_, i) => i);
 
   /* ---------- tabellone: ruota di 73 caselle ----------
      0-41 anello in senso orario; 42-71 sei raggi da 5, dalla casella accanto allo spicchio verso il centro; 72 centro.
@@ -483,12 +484,15 @@ const Gioco = (function () {
       usate.length = 0;
       libere = tutte.length > 1 ? tutte.filter(x => x.k !== ultima) : tutte;
     }
-    const quando = x => Number(mem[x.k]) || 0, liv = H.S.diff;
-    if (liv) {
-      // Livello scelto: mai sentite del livello, poi del livello vicino; poi le gia' sentite, nello stesso ordine; il livello lontano per ultimo.
-      const grado = x => { const l = Math.abs(x.l - liv); return l > 1 ? 4 : l + (quando(x) ? 2 : 0); };
+    const quando = x => Number(mem[x.k]) || 0, liv = GRADI[H.S.diff];
+    if (H.S.diff) {
+      // Livelli scelti: mai sentite di quei livelli, poi del livello vicino; poi le gia' sentite, nello stesso ordine; il livello lontano per ultimo.
+      const grado = x => { const l = Math.min(...liv.map(y => Math.abs(x.l - y))); return l > 1 ? 4 : l + (quando(x) ? 2 : 0); };
       const meglio = Math.min(...libere.map(grado));
       libere = libere.filter(x => grado(x) === meglio);
+      // Due livelli: prima si estrae il livello, meta' e meta', perche' le difficili sono di meno.
+      const ci = liv.filter(y => libere.some(x => x.l === y));
+      if (ci.length > 1) { const y = ci[rnd(ci.length)]; libere = libere.filter(x => x.l === y); }
     }
     const prima = Math.min(...libere.map(quando));
     libere = libere.filter(x => quando(x) <= (prima && prima + SERATA));
@@ -793,7 +797,7 @@ const Gioco = (function () {
       (b.i === S.vince) - (a.i === S.vince) || b.g.sp.length - a.g.sp.length || b.g.ok - a.g.ok || a.i - b.i);
   }
 
-  return { CAT, CHIAVI, COLORI, SQUADRE, RUOTA, CASELLE, VICINI, N, CENTRO, MAXG, MAXNOME, TEMPO, LETTURA, impronta, pulisciNome, chiave, valide, percorso, cammino, soglia,
+  return { CAT, CHIAVI, COLORI, SQUADRE, RUOTA, CASELLE, VICINI, N, CENTRO, MAXG, MAXNOME, TEMPO, LETTURA, impronta, pulisciNome, chiave, valide, GRADI, percorso, cammino, soglia,
     pronto, indice, indicePed, attivo, acceso, succ, quantePedine, spicchioInPalio, destinazioni, statoValido, durata, crea, azione, sostituisci, batti, classifica };
 })();
 </script>
@@ -1863,7 +1867,8 @@ const Gioco = (function () {
     ['breve', 'Breve', 'Bastano 3 spicchi'], ['veloce', 'Veloce', 'Lo spicchio si vince su ogni casella del colore']];
   const FINALI = [['rapido', 'Finale rapido', 'Con gli spicchi si va subito al centro'],
     ['classico', 'Finale classico', 'Al centro si arriva solo col tiro esatto']];
-  const LIVELLI = [[0, 'Generale', 'Facili, medie e difficili mescolate'], [1, 'Facile', 'Per tutti'], [2, 'Media', 'Ci si pensa un po\''], [3, 'Difficile', 'Per chi ne sa']];
+  const LIVELLI = [[1, 'Facili', 'Per tutti'], [2, 'Medie', 'Ci si pensa un po\''], [3, 'Difficili', 'Per chi ne sa']];
+  const nomeLivelli = d => d ? G.GRADI[d].map(l => LIVELLI[l - 1][1].toLowerCase()).join(' e ') : 'facili, medie e difficili';
   const nomeModo = x => MODI.find(m => m[0] === x)[1], nomeFinale = x => FINALI.find(m => m[0] === x)[1];
 
   function scelta(nome, titolo, voci, attuale, chiave, extra) {
@@ -1897,7 +1902,7 @@ const Gioco = (function () {
     zona('comandi', [ospite, n, q, S.modo, S.finale, S.squadre, S.nsq, S.altri, S.diff, nDom], () => {
       const cambia = el('button', { onclick: () => { modifica = true; ridisegna(); } }, 'Cambia nome o colore');
       if (!ospite) return el('section', { class: 'carta' }, el('h2', null, 'Sei dentro'),
-        el('p', { class: 'tenue' }, `Partita ${nomeModo(S.modo).toLowerCase()}, ${nomeFinale(S.finale).toLowerCase()}, ${G.durata(q, S.modo, S.finale)}. Difficoltà delle domande: ${LIVELLI[S.diff][1].toLowerCase()}${S.altri ? '. Rispondono anche gli altri, in segreto' : ''}. Si comincia quando chi ospita dà il via.`),
+        el('p', { class: 'tenue' }, `Partita ${nomeModo(S.modo).toLowerCase()}, ${nomeFinale(S.finale).toLowerCase()}, ${G.durata(q, S.modo, S.finale)}. Domande: ${nomeLivelli(S.diff)}${S.altri ? '. Rispondono anche gli altri, in segreto' : ''}. Si comincia quando chi ospita dà il via.`),
         cambia, el('button', { onclick: () => fai('esci') }, 'Esci dalla partita'));
       const sq = el('input', { type: 'checkbox', onchange() { fai('opz', { squadre: this.checked }); } }); sq.checked = S.squadre;
       const altri = el('input', { type: 'checkbox', onchange() { fai('opz', { altri: this.checked }); } }); altri.checked = S.altri;
@@ -1906,7 +1911,16 @@ const Gioco = (function () {
       return el('section', { class: 'carta' },
         scelta('modo', 'Durata', MODI, S.modo, 'modo', v => G.durata(q, v, S.finale)),
         scelta('finale', 'Finale', FINALI, S.finale, 'finale'),
-        scelta('diff', 'Difficoltà delle domande', LIVELLI, S.diff, 'diff'),
+        el('fieldset', null, el('legend', null, 'Difficoltà delle domande'), el('p', { class: 'tenue piccolo', style: 'margin:0 0 4px' }, 'Scegline una o più. Con due scelte escono metà e metà.'),
+          LIVELLI.map(([v, n, d]) => {
+            const ora = G.GRADI[S.diff], i = el('input', { type: 'checkbox', onchange() {
+              const nuovi = [1, 2, 3].filter(l => l === v ? this.checked : ora.includes(l));
+              if (!nuovi.length) { this.checked = true; nota('Serve almeno una difficoltà'); return; }
+              fai('opz', { diff: G.GRADI.findIndex(x => x.join() === nuovi.join()) });
+            } });
+            i.checked = ora.includes(v);
+            return el('label', { class: 'spunta' }, i, el('span', null, n, el('span', { class: 'nota2' }, d + '.')));
+          })),
         el('fieldset', null, el('legend', null, 'Squadre'),
           el('label', { class: 'spunta' }, sq, el('span', null, 'A squadre', el('span', { class: 'nota2' }, 'Una pedina per squadra, si gioca a turno. Utile se siete in tanti.'),
             n >= 7 && el('span', { class: 'nota2 vale' }, 'Consigliato: si aspetta molto meno.'))),
