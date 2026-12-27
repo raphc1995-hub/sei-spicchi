@@ -101,8 +101,8 @@ select.stretto{min-height:44px;padding:4px 6px;max-width:104px}
 .cella.meta{stroke:#fff;stroke-width:2.6}
 .numero{outline:none}
 .numero.tocca{cursor:pointer}
-.numero.tocca circle:nth-child(2){animation:batti 1s ease-in-out infinite alternate}
-.numero:focus-visible circle:nth-child(2){stroke:var(--accento);stroke-width:4}
+.numero.tocca rect{animation:batti 1s ease-in-out infinite alternate}
+.numero:focus-visible rect{stroke:var(--accento);stroke-width:4}
 @keyframes batti{to{fill:#5a6480}}
 .pedina,.scia{pointer-events:none}
 .pedina text{font-weight:800;text-anchor:middle}
@@ -117,7 +117,7 @@ select.stretto{min-height:44px;padding:4px 6px;max-width:104px}
 @keyframes rulla{from{transform:rotate(-300deg) scale(.4)}to{transform:none}}
 .scelte,.categorie{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .scelte button{justify-content:flex-start;text-align:left;gap:8px;padding:8px;line-height:1.25}
-.numeretto{flex:none;width:26px;height:26px;border-radius:50%;background:var(--scuro);border:2px solid #fff;
+.numeretto{flex:none;width:26px;height:26px;border-radius:5px;background:var(--scuro);border:2px solid #fff;
   display:inline-flex;align-items:center;justify-content:center;font-size:14px;font-weight:800}
 .categorie button{line-height:1.2;padding:8px}
 .carta.stretta{padding:12px 14px}
@@ -1510,24 +1510,41 @@ const Gioco = (function () {
   /* ---------- pezzi di interfaccia ---------- */
   const catN = c => G.CAT[c] ? G.CAT[c].n : '';
   const etichetta = c => el('span', { class: 'etich', style: `background:${G.CAT[c].col};color:${G.CAT[c].t}` }, G.CAT[c].n);
+  // Sulle pedine sta l'iniziale del nome (i numeri sono solo delle caselle). Iniziali uguali: due lettere, le prime che distinguono.
+  function sigle(lista) {
+    const nomi = lista.map(x => Array.from(x.n.replace(/^Squadra /, '').replace(/[^\p{L}\p{N}]/gu, '') || x.n.trim() || '?')), esito = [];
+    nomi.forEach((a, i) => {
+      if (esito[i]) return;
+      const su = a[0].toLocaleUpperCase('it'), gruppo = nomi.map((_, j) => j).filter(j => nomi[j][0].toLocaleUpperCase('it') === su);
+      if (gruppo.length === 1) { esito[i] = su; return; }
+      const min = j => nomi[j].map(x => x.toLocaleLowerCase('it')), lungo = Math.max(...gruppo.map(j => nomi[j].length));
+      for (let q = 1; q < lungo; q++) {             // una stessa posizione che li distingue tutti: Marco e Maria, Mc e Mi
+        const l = gruppo.map(j => min(j)[q]);
+        if (l.every(Boolean) && new Set(l).size === l.length) { gruppo.forEach((j, k) => { esito[j] = su + l[k]; }); return; }
+      }
+      const presi = new Set();
+      gruppo.forEach((j, k) => { const l = min(j).slice(1).find(x => !presi.has(x)) || String(k + 1); presi.add(l); esito[j] = su + l; });
+    });
+    return esito;
+  }
   function gettone(g, i) {
     const c = G.COLORI[g.c];
-    return el('span', { class: 'gettone', style: `background:${c[1]};color:${c[2]}`, 'aria-hidden': 'true' }, String(i + 1));
+    return el('span', { class: 'gettone', style: `background:${c[1]};color:${c[2]}`, 'aria-hidden': 'true' }, sigle(S.gioc)[i]);
   }
   const punto = (r, gradi) => { const a = (gradi - 90) * Math.PI / 180; return [r * Math.cos(a), r * Math.sin(a)]; };
   const f2 = p => p.map(x => x.toFixed(2)).join(' ');
-  // La pedina: bordo e centro del colore del giocatore, col suo numero; attorno i sei spicchi, accesi se vinti.
+  // La pedina: bordo e centro del colore del giocatore, con la sua iniziale; attorno i sei spicchi, accesi se vinti.
   const spicchio = (q, j) => `M0 0L${f2(punto(q, j * 60 - 30))}A${q} ${q} 0 0 1 ${f2(punto(q, j * 60 + 30))}Z`;
   function pedina(p, i, r) {
-    const c = G.COLORI[p.c], q = r * .84;
+    const c = G.COLORI[p.c], q = r * .84, s = sigle(S.ped)[i];
     return [svg('circle', { r, fill: c[1], stroke: '#10121a', 'stroke-width': r * .08 }),
       G.RUOTA.map((k, j) => svg('path', { d: spicchio(q, j),
         fill: p.sp.includes(k) ? G.CAT[k].col : '#232838', stroke: '#10121a', 'stroke-width': r * .07 })),
       svg('circle', { r: r * .43, fill: c[1], stroke: '#10121a', 'stroke-width': r * .08 }),
-      svg('text', { y: r * .2, 'text-anchor': 'middle', 'font-size': r * .56, 'font-weight': 800, fill: c[2] }, String(i + 1))];
+      svg('text', { y: r * (s.length > 1 ? .16 : .2), 'text-anchor': 'middle', 'font-size': r * (s.length > 1 ? .46 : .56), 'font-weight': 800, fill: c[2] }, s)];
   }
   const torta = (p, i, lato) => svg('svg', { class: 'torta', width: lato, height: lato, viewBox: '-21 -21 42 42', role: 'img',
-    'aria-label': 'Pedina ' + (i + 1) + ', spicchi: ' + (p.sp.map(catN).join(', ') || 'nessuno') }, pedina(p, i, 20));
+    'aria-label': 'Pedina di ' + p.n + ', spicchi: ' + (p.sp.map(catN).join(', ') || 'nessuno') }, pedina(p, i, 20));
   function dado(n, rulla) {
     const P = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] }[n] || [];
     return svg('svg', { class: 'dado' + (rulla ? ' rulla' : ''), width: 52, height: 52, viewBox: '0 0 64 64', role: 'img', 'aria-label': 'Dado: ' + n },
@@ -1797,8 +1814,8 @@ const Gioco = (function () {
     return k.t === 'S' ? 'Spicchio già preso' : '';
   }
 
-  /* La pedina e' un segnaposto: la punta sta sul centro della casella, la testa (raggio r) porta colore e numero.
-     Qui si decide da che parte sta la testa, cosi' che nessuna copra il numero di un'altra: di norma in su; se c'e'
+  /* La pedina e' un segnaposto: la punta sta sul centro della casella, la testa (raggio r) porta colore e iniziale.
+     Qui si decide da che parte sta la testa, cosi' che nessuna copra l'iniziale di un'altra: di norma in su; se c'e'
      folla le teste si aprono a ventaglio, piu' lontane se serve. Restituisce lo scostamento della testa dalla punta. */
   const raggio = n => n <= 4 ? 17 : n <= 6 ? 16 : 15;
   const GAMBA = 1.7;                                     // lunghezza normale, in raggi
@@ -1835,11 +1852,11 @@ const Gioco = (function () {
     return `M0 0L${f2([bx - uy * m, by + ux * m])}L${f2([bx + uy * m, by - ux * m])}ZM${f2([hx - r, hy])}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
   }
   function segnaposto(p, i, r, suo) {
-    const c = G.COLORI[p.c];
+    const c = G.COLORI[p.c], s = sigle(S.ped)[i];
     return svg('g', { class: 'corpo' }, suo && svg('path', { class: 'alone', fill: 'none', stroke: '#fff', 'stroke-width': 11, 'stroke-linejoin': 'round' }),
       svg('path', { stroke: '#10121a', 'stroke-width': 5.5, 'stroke-linejoin': 'round' }), svg('path', { stroke: suo ? '#fff' : '#a4a9b8', 'stroke-width': 3, 'stroke-linejoin': 'round' }),
       svg('path', { fill: c[1] }), !suo && svg('path', { fill: '#10121a', opacity: .24 }), // le altre: opache ma piu' spente
-      svg('text', { 'font-size': r * 1.25, fill: c[2] }, String(i + 1)));
+      svg('text', { 'font-size': r * (s.length > 1 ? .95 : 1.25), fill: c[2] }, s));
   }
 
   // Movimento della pedina: v = [x, y della punta, x, y della testa rispetto alla punta].
@@ -1968,7 +1985,7 @@ const Gioco = (function () {
         const scegli = () => { if (tocca) fai('muovi', { a }); };
         return svg('g', { class: 'numero' + (tocca ? ' tocca' : ''), transform: `translate(${x.toFixed(1)} ${y.toFixed(1)})`, tabindex: tocca ? 0 : null, role: tocca ? 'button' : null,
           'aria-label': `${k + 1}: ${catN(n.c)} ${descrivi(a)}`, onclick: scegli, onkeydown(e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); scegli(); } } },
-          svg('circle', { r: 18, fill: 'transparent' }), svg('circle', { r: 9.5, fill: '#10121a', stroke: '#fff', 'stroke-width': 1.8 }),
+          svg('circle', { r: 18, fill: 'transparent' }), svg('rect', { x: -9, y: -9, width: 18, height: 18, rx: 3, fill: '#10121a', stroke: '#fff', 'stroke-width': 1.8 }),
           svg('text', { y: 4.3, 'text-anchor': 'middle', 'font-size': 12.5, 'font-weight': 800, fill: '#fff' }, String(k + 1)));
       }));
     }
