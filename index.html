@@ -611,7 +611,10 @@ const Gioco = (function () {
       case 'opz': return opzioni(H, m, rnd);
       case 'togli': return togli(H, m.p);
       case 'avvia': return (S.fase === 'sala' || S.fase === 'fine') && avvia(H, dom, rnd);
-      case 'sala': if (S.fase !== 'fine') return false; pulisciTurno(H); S.ped = []; S.turno = 0; S.vince = null; vai(S, 'sala'); return true;
+      case 'sala': if (S.fase === 'sala' || S.fase === 'chiusa') return false; pulisciTurno(H); S.ped = []; S.turno = 0; S.vince = null; vai(S, 'sala'); return true;
+      case 'concludi':                                   // si smette qui: classifica con gli spicchi presi finora
+        if (!IN_CORSO.includes(S.fase) && S.fase !== 'esito') return false;
+        pulisciTurno(H); vai(S, 'fine'); return true;
       case 'chiudi': pulisciTurno(H); vai(S, 'chiusa'); return true;
       case 'salta':
         if (m.passo !== S.passo || !IN_CORSO.includes(S.fase)) return false;
@@ -2023,11 +2026,14 @@ const Gioco = (function () {
   function strumenti(p, mia) {
     const inCorso = S.fase !== 'esito', saltabile = sess.host && S.turno !== mia && inCorso, cambio = sess.host && S.squadre && p.m.length > 1 && inCorso;
     zona('strumenti', [saltabile, cambio, p.n, sess.host, S.gioc.map(x => [x.p, x.n])], () => sess.host && el('details', { open: strumentiAperti, ontoggle() { strumentiAperti = this.open; } },
-      el('summary', null, 'Strumenti di chi ospita'), el('div', null,
+      el('summary', null, 'Chi ospita: concludi o cambia partita'), el('div', null,
         cambio && el('button', { onclick: () => fai('compagno') }, 'Fai giocare un compagno'),
         saltabile && el('button', { onclick: () => { if (confirm('Saltare il turno di ' + p.n + '?')) fai('salta', null, true); } }, 'Salta il turno di ' + p.n),
         S.gioc.filter(x => x.p !== S.host).map(x => el('button', { onclick: () => togliInGioco(x) }, `Togli ${x.n} dalla partita`)),
-        invito(false), chiudiBottone())));
+        invito(false),
+        el('button', { onclick: () => { if (confirm('Concludere adesso? Si va alla classifica con gli spicchi presi finora.')) fai('concludi', null, true); } }, 'Concludi e vedi la classifica'),
+        el('button', { onclick: () => { if (confirm('Tornare alla sala? La partita in corso si perde. I giocatori restano dentro.')) fai('sala', null, true); } }, 'Torna alla sala'),
+        chiudiBottone())));
   }
   function togliInGioco(x) {
     const p = S.ped[G.indicePed(S, x.p)], solo = p.m.length === 1;
