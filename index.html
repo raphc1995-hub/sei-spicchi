@@ -1398,7 +1398,7 @@ const Gioco = (function () {
   }
 
   function apriComeHost(rec) {
-    H = rec; sess = { g: H.code, b: H.b, host: true };
+    H = rec; sess = { g: H.code, b: H.b, host: true }; staccatoDa = Date.now(); // l'attesa si conta da qui, non dall'apertura della pagina
     LS.set(kI(sess.g), istanza);
     H.vivo = Number(LS.get(kV(sess.g))) || H.vivo;
     LS.set('ss.ultima', JSON.stringify({ g: sess.g, b: sess.b, t: Date.now() }));
@@ -2109,7 +2109,7 @@ const Gioco = (function () {
     if (rec && rec.S && rec.S.v === 3 && rec.host === io) apriComeHost(rec);
     else if (rec && rec.S && rec.S.v !== 3) messaggio('vecchia', 'Partita di una versione precedente', 'Il gioco è stato aggiornato e questa partita non si può riprendere.', vaiHome('Crea una nuova partita', 'primo'));
     else {
-      sess = { g, b: par.get('b') === '1' ? 1 : 0, host: false };
+      sess = { g, b: par.get('b') === '1' ? 1 : 0, host: false }; staccatoDa = Date.now(); // l'attesa si conta da qui, non dall'apertura della pagina
       ridisegna(); collegati();
     }
   } else home();
