@@ -20,7 +20,7 @@ body{margin:0;background:var(--fondo);color:var(--testo);
   font:17px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   -webkit-tap-highlight-color:transparent;overflow-wrap:anywhere}
 #app{max-width:520px;margin:0 auto;
-  padding:calc(12px + env(safe-area-inset-top)) 12px calc(24px + env(safe-area-inset-bottom));
+  padding:4px 12px calc(24px + env(safe-area-inset-bottom));
   display:flex;flex-direction:column;gap:12px}
 #avviso{position:sticky;top:0;z-index:5;background:#7a2020;color:#fff;padding:10px 14px;
   text-align:center;font-weight:600}
@@ -116,19 +116,50 @@ div.opzione{border:2px solid var(--bordo);background:var(--carta2);border-radius
 .verdetto{font-size:14px;font-weight:750;flex:none}
 .barra{height:10px;border-radius:5px;background:var(--carta2);overflow:hidden}
 .barra i{display:block;height:100%;width:100%;background:var(--accento);transform-origin:left}
-.secondi{font-variant-numeric:tabular-nums;font-weight:800;font-size:22px;min-width:2ch;text-align:right}
+.secondi{font-variant-numeric:tabular-nums;font-weight:800;font-size:22px;min-width:64px;text-align:right}
 .buono{color:var(--ok)} .male{color:var(--no)}
 details{background:var(--carta);border-radius:14px;padding:0 14px}
 summary{min-height:50px;display:flex;align-items:center;cursor:pointer;font-weight:600;color:var(--tenue)}
 details[open]{padding-bottom:14px}
 details>div{display:flex;flex-direction:column;gap:10px}
 .nascosto{display:none!important}
+/* barra sempre in vista: audio e impostazioni */
+#cima{position:sticky;top:0;z-index:4;background:var(--fondo);padding-top:env(safe-area-inset-top)}
+#cima>div{max-width:520px;margin:0 auto;padding:2px 12px;gap:8px;display:flex;align-items:center;justify-content:space-between}
+.opzione.mia{border-color:var(--accento)}
+/* "Tocca a te" dopo 25 secondi */
+.richiamo .carta{background:var(--accento);color:var(--scuro);animation:batticarta .7s ease-in-out infinite alternate}
+.richiamo .carta .tenue{color:var(--scuro)}
+.richiamo .carta button.primo{background:var(--scuro);border-color:var(--scuro);color:var(--accento)}
+@keyframes batticarta{to{box-shadow:0 0 0 6px #fff}}
+#richiamo{position:fixed;top:calc(48px + env(safe-area-inset-top));left:0;right:0;z-index:4;background:var(--accento);color:var(--scuro);
+  padding:12px;text-align:center;font-weight:800;font-size:20px;pointer-events:none}
+#imposta{position:fixed;inset:0;z-index:10;background:rgba(8,9,14,.8);overflow-y:auto;padding:calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))}
+#imposta>.carta{max-width:496px;margin:0 auto;gap:8px}
+#imposta h2{outline:none}
+input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--accento)}
+.secondi.ascolta{font-size:16px;color:var(--accento)}
+/* festa per spicchio e vittoria: non ferma i tocchi e sparisce da sola */
+#festa{position:fixed;inset:0;z-index:8;display:none;align-items:center;justify-content:center;pointer-events:none}
+#festa.su{display:flex;animation:festa 1.9s both}
+#festa .velo{position:absolute;inset:0;opacity:.6}
+#festa .targa{position:relative;border-radius:28px;border:8px solid;background:var(--fondo);padding:22px 20px;margin:0 20px;width:300px;max-width:calc(100% - 40px);
+  display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;font-size:22px;line-height:1.25;font-weight:800;animation:targa .35s ease-out both}
+#festa svg{overflow:visible}
+#festa .nuovo{animation:incastra .6s .35s cubic-bezier(.3,1.5,.6,1) both}
+@keyframes festa{0%{opacity:0}8%{opacity:1}85%{opacity:1}100%{opacity:0}}
+@keyframes targa{from{transform:scale(.7)}}
+@keyframes incastra{from{transform:translate(var(--dx),var(--dy));opacity:0}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <div id="avviso" role="alert"></div>
+<div id="cima"></div>
 <main id="app"></main>
+<div id="richiamo" class="nascosto" aria-hidden="true">Tocca a te</div>
+<div id="festa" aria-hidden="true"></div>
+<div id="imposta" class="nascosto"></div>
 <div id="nota" role="status"></div>
 <noscript>Per giocare serve JavaScript attivo.</noscript>
 
@@ -156,7 +187,10 @@ const Gioco = (function () {
   ];
   const SQUADRE = [['Squadra rossa', 0], ['Squadra celeste', 1], ['Squadra bianca', 2], ['Squadra lime', 4], ['Squadra indaco', 5], ['Squadra viola', 3]];
   const MAXG = 10, TEMPO = 30000, TOLLERANZA = 1500, MAXNOME = 14;
+  const ESITO = 8000, ASPETTA = 60000, ASSENTE = 45000, LETTURA = 20000; // dopo l'esito; con "Aspetta"; turno di chi e' scollegato; lettura a voce, al massimo
+  const SERATA = 8 * 3600e3;                            // domande sentite entro 8 ore: stessa serata
   const MODI = ['classica', 'breve', 'veloce'], FINALI = ['rapido', 'classico'];
+  const LIVELLI = [0, 1, 2, 3];                          // difficolta': 0 generale, 1 facile, 2 media, 3 difficile
 
   /* ---------- tabellone: ruota di 73 caselle ----------
      0-41 anello in senso orario; 42-71 sei raggi da 5, dalla casella accanto allo spicchio verso il centro; 72 centro.
@@ -187,6 +221,19 @@ const Gioco = (function () {
     })(da, -1, passi);
     return [...arrivi].sort((a, b) => a - b);
   }
+  // Le caselle attraversate, partenza e arrivo compresi. Se ci sono piu' strade vale la prima trovata,
+  // con i vicini in ordine di numero: cosi' tutti i telefoni mostrano la stessa.
+  function percorso(da, passi, a) {
+    return (function cammina(qui, prima, resta) {
+      if (!resta) return qui === a ? [qui] : null;
+      for (const v of VICINI[qui].slice().sort((x, y) => x - y)) if (v !== prima) {
+        const c = cammina(v, qui, resta - 1);
+        if (c) return [qui, ...c];
+      }
+      return null;
+    })(da, -1, passi);
+  }
+  const cammino = passi => passi * 180 + 100;            // quanto dura la camminata: al massimo 1180 ms
 
   function impronta(str) { // codice pubblico ricavato dall'id segreto del telefono
     let a = 0xdeadbeef, b = 0x41c6ce57;
@@ -205,15 +252,22 @@ const Gioco = (function () {
     return Array.from(s).slice(0, MAXNOME).join('').trim();
   }
 
+  // Ogni domanda si riconosce da categoria e testo, mai dalla posizione nel file.
+  const chiave = d => impronta(d.c + '|' + d.q);
   function valide(dom) {
-    return (Array.isArray(dom) ? dom : []).map((d, i) => ({ d, i })).filter(({ d }) =>
+    return (Array.isArray(dom) ? dom : []).filter(d =>
       d && CHIAVI.includes(d.c) && typeof d.q === 'string' && d.q && Array.isArray(d.o) && d.o.length === 4 &&
-      d.o.every(x => typeof x === 'string') && Number.isInteger(d.r) && d.r >= 0 && d.r < 4);
+      d.o.every(x => typeof x === 'string') && Number.isInteger(d.r) && d.r >= 0 && d.r < 4)
+      .map(d => ({ d, k: chiave(d), l: [1, 2, 3].includes(d.d) ? d.d : 2 }));
   }
 
   /* ---------- stato ----------
      gioc: le persone (telefoni). ped: le pedine in gioco, una per persona oppure una per squadra;
-     m = chi la muove, t = quale di loro e' di turno. */
+     m = chi la muove, t = quale di loro e' di turno.
+     altri = opzione "Rispondono anche gli altri"; risp = chi ha gia' risposto in segreto (mai che cosa);
+     ind = quante ne ha indovinate fuori turno; asp = qualcuno ha chiesto di aspettare;
+     diff = difficolta' scelta; legge = la voce di chi ospita sta leggendo, il tempo parte dopo.
+     In H, solo nel telefono di chi ospita: giusta, segrete (persona -> scelta), usate, via (da quando manca chi e' di turno). */
   const soglia = S => S.modo === 'breve' ? 3 : 6;
   const pronto = (S, i) => { const p = S.ped[i === undefined ? S.turno : i]; return !!p && p.sp.length >= soglia(S); };
   const indice = (S, pub) => S.gioc.findIndex(g => g.p === pub);
@@ -226,9 +280,9 @@ const Gioco = (function () {
 
   function crea({ code, b, pub, nome, col }) {
     const H = {
-      code, b, host: pub, giusta: null, usate: {}, vivo: 0, modoMano: false,
-      S: { v: 2, rev: 1, passo: 1, fase: 'sala', host: pub, modo: 'classica', finale: 'rapido', squadre: false, nsq: 2,
-        gioc: [], ped: [], turno: 0, ri: false, cat: null, dado: null, dest: null, dom: null, scade: null, esito: null, vince: null }
+      code, b, host: pub, giusta: null, segrete: {}, usate: {}, via: null, vivo: 0, modoMano: false,
+      S: { v: 3, rev: 1, passo: 1, fase: 'sala', host: pub, modo: 'classica', finale: 'rapido', squadre: false, nsq: 2, altri: false, diff: 0,
+        gioc: [], ped: [], turno: 0, ri: false, cat: null, dado: null, dest: null, dom: null, scade: null, legge: false, asp: false, risp: [], esito: null, vince: null }
     };
     entra(H, pub, { n: nome, c: col });
     return H;
@@ -270,7 +324,7 @@ const Gioco = (function () {
     if (!n || (i < 0 && S.gioc.length >= MAXG)) return false;
     const nome = nomeLibero(S, n, pub), c = coloreLibero(S, m.c, pub);
     if (i >= 0) Object.assign(S.gioc[i], { n: nome, c });
-    else S.gioc.push({ p: pub, n: nome, c, sq: squadraPiuPiccola(S), on: true });
+    else S.gioc.push({ p: pub, n: nome, c, sq: squadraPiuPiccola(S), on: true, ind: 0 });
     modoDaSolo(H);
     return true;
   }
@@ -280,6 +334,8 @@ const Gioco = (function () {
     if (S.fase !== 'sala') return false;
     if (MODI.includes(m.modo)) { S.modo = m.modo; H.modoMano = true; return true; }
     if (FINALI.includes(m.finale)) { S.finale = m.finale; return true; }
+    if (LIVELLI.includes(m.diff)) { S.diff = m.diff; return true; }
+    if (typeof m.altri === 'boolean') { S.altri = m.altri; return true; }
     if (typeof m.squadre === 'boolean') {
       S.squadre = m.squadre;
       if (S.squadre) { S.nsq = Math.min(6, Math.max(2, Math.round(S.gioc.length / 3))); formaSquadre(S, rnd); }
@@ -298,8 +354,8 @@ const Gioco = (function () {
   function vai(S, fase) { S.fase = fase; S.passo++; }
 
   function pulisciTurno(H) {
-    Object.assign(H.S, { ri: false, cat: null, dado: null, dest: null, dom: null, scade: null, esito: null });
-    H.giusta = null;
+    Object.assign(H.S, { ri: false, cat: null, dado: null, dest: null, dom: null, scade: null, legge: false, asp: false, risp: [], esito: null });
+    H.giusta = null; H.segrete = {};
   }
   // Nella squadra gioca il membro di turno; se e' scollegato, il primo compagno collegato dopo di lui.
   function membroCollegato(S, p) {
@@ -330,34 +386,47 @@ const Gioco = (function () {
     S.ped = S.squadre
       ? SQUADRE.map(([n, c], i) => nuova('sq' + i, n, c, S.gioc.filter(g => g.sq === i).map(g => g.p))).filter(p => p.m.length)
       : S.gioc.map(g => nuova(g.p, g.n, g.c, [g.p]));
-    S.vince = null;                                   // H.usate resta: niente domande gia' sentite stasera
+    S.gioc.forEach(g => { g.ind = 0; });
+    S.vince = null; H.usate = {};                     // dalla rivincita in poi ci pensa la memoria del telefono
     iniziaTurno(H, rnd(S.ped.length));
     return true;
   }
 
-  function pesca(H, cat, dom, rnd) {
+  // mem: domande gia' sentite da questo telefono, chiave -> quando. Prima le mai sentite, poi quelle della serata piu' lontana.
+  function pesca(H, cat, dom, rnd, mem) {
     const v = valide(dom);
     let tutte = v.filter(x => x.d.c === cat);
     if (!tutte.length) { cat = v[rnd(v.length)].d.c; tutte = v.filter(x => x.d.c === cat); }
-    const usate = H.usate[cat] = H.usate[cat] || [];
-    let libere = tutte.filter(x => !usate.includes(x.i));
+    const usate = H.usate[cat] = H.usate[cat] || [];   // solo quelle di questa partita
+    let libere = tutte.filter(x => !usate.includes(x.k));
     if (!libere.length) {                              // finite: si ricomincia, senza ripetere subito l'ultima
       const ultima = usate[usate.length - 1];
       usate.length = 0;
-      libere = tutte.length > 1 ? tutte.filter(x => x.i !== ultima) : tutte;
+      libere = tutte.length > 1 ? tutte.filter(x => x.k !== ultima) : tutte;
     }
+    const quando = x => Number(mem[x.k]) || 0, liv = H.S.diff;
+    if (liv) {
+      // Livello scelto: mai sentite del livello, poi del livello vicino; poi le gia' sentite, nello stesso ordine; il livello lontano per ultimo.
+      const grado = x => { const l = Math.abs(x.l - liv); return l > 1 ? 4 : l + (quando(x) ? 2 : 0); };
+      const meglio = Math.min(...libere.map(grado));
+      libere = libere.filter(x => grado(x) === meglio);
+    }
+    const prima = Math.min(...libere.map(quando));
+    libere = libere.filter(x => quando(x) <= (prima && prima + SERATA));
     const x = libere[rnd(libere.length)];
-    usate.push(x.i);
+    usate.push(x.k);
     return x.d;
   }
 
-  function chiedi(H, cat, finale, dom, ora, rnd) {
-    const S = H.S, d = pesca(H, cat, dom, rnd), ord = [0, 1, 2, 3];
+  function chiedi(H, cat, finale, dom, ora, rnd, mem) {
+    const S = H.S, d = pesca(H, cat, dom, rnd, mem), ord = [0, 1, 2, 3];
     for (let i = 3; i > 0; i--) { const j = rnd(i + 1); [ord[i], ord[j]] = [ord[j], ord[i]]; }
     S.cat = null;
     S.dom = { c: d.c, q: d.q, o: ord.map(k => d.o[k]), fin: finale };
     H.giusta = ord.indexOf(d.r);                       // resta solo nel telefono di chi ospita
-    S.scade = ora + TEMPO;
+    H.segrete = {}; S.risp = []; S.asp = false;
+    S.legge = !!H.leggo;                               // H.leggo: il telefono di chi ospita leggera' la domanda
+    S.scade = ora + TEMPO + (S.legge ? LETTURA : 0);
     vai(S, 'domanda');
   }
 
@@ -367,7 +436,7 @@ const Gioco = (function () {
     return k.c && (k.t === 'S' || S.modo === 'veloce') && !p.sp.includes(k.c) ? k.c : null;
   }
 
-  function risolvi(H, scelta) {
+  function risolvi(H, scelta, ora) {
     const S = H.S, p = S.ped[S.turno], ok = scelta === H.giusta;
     let preso = null, centro = false;
     p.tot++;
@@ -380,9 +449,18 @@ const Gioco = (function () {
         if (pronto(S) && S.finale === 'rapido') { p.pos = CENTRO; centro = true; }
       }
     }
-    S.esito = { scelta, giusta: H.giusta, ok, preso, centro };
-    S.scade = null;
+    const altri = S.gioc.filter(g => g.p in H.segrete).map(g => ({ p: g.p, i: H.segrete[g.p] }));
+    altri.forEach(x => { if (x.i === H.giusta) S.gioc[indice(S, x.p)].ind++; });
+    S.esito = { scelta, giusta: H.giusta, ok, preso, centro, altri };
+    S.risp = []; H.segrete = {}; S.legge = false;
+    S.scade = ora + ESITO;                             // poi si va avanti da soli
     vai(S, 'esito');
+  }
+  function prosegui(H) {
+    const S = H.S;
+    if (S.vince !== null) { S.scade = null; vai(S, 'fine'); }
+    else if (S.esito.ok && !S.esito.centro) ritira(H);
+    else passa(H);
   }
 
   // Toglie una persona, in sala o a partita iniziata, tenendo coerenti pedine, turno e vincitore.
@@ -390,6 +468,8 @@ const Gioco = (function () {
     const S = H.S, i = indice(S, pub);
     if (i < 0 || pub === H.host || S.fase === 'fine' || S.fase === 'chiusa') return false;
     S.gioc.splice(i, 1);
+    delete H.segrete[pub]; S.risp = S.risp.filter(x => x !== pub);
+    if (S.esito) S.esito.altri = S.esito.altri.filter(x => x.p !== pub);
     if (S.fase === 'sala') { modoDaSolo(H); return true; }
     const pi = S.ped.findIndex(p => p.m.includes(pub)), p = S.ped[pi], mi = p.m.indexOf(pub), suo = pi === S.turno;
     const eraDiTurno = suo && p.t === mi;
@@ -428,17 +508,17 @@ const Gioco = (function () {
     const cat = c => typeof c === 'string' && CHIAVI.includes(c);
     const testo = (x, max) => typeof x === 'string' && x.length <= max;
     const M = Number.MAX_SAFE_INTEGER;
-    if (!m || typeof m !== 'object' || m.v !== 2 || !int(m.rev, 0, M) || !int(m.passo, 0, M) || !FASI.includes(m.fase)) return null;
-    if (!MODI.includes(m.modo) || !FINALI.includes(m.finale) || !int(m.nsq, 2, 6) || !testo(m.host, 20)) return null;
+    if (!m || typeof m !== 'object' || m.v !== 3 || !int(m.rev, 0, M) || !int(m.passo, 0, M) || !FASI.includes(m.fase)) return null;
+    if (!MODI.includes(m.modo) || !FINALI.includes(m.finale) || !LIVELLI.includes(m.diff) || !int(m.nsq, 2, 6) || !testo(m.host, 20)) return null;
     if (!Array.isArray(m.gioc) || !m.gioc.length || m.gioc.length > MAXG) return null;
     const gioc = [];
     for (const g of m.gioc) {
       if (!g || typeof g !== 'object' || !testo(g.p, 20) || !g.p || !testo(g.n, 200) || !int(g.c, 0, COLORI.length - 1) ||
-        !int(g.sq, 0, 5) || gioc.some(x => x.p === g.p)) return null;
-      gioc.push({ p: g.p, n: pulisciNome(g.n) || '?', c: g.c, sq: g.sq, on: !!g.on });
+        !int(g.sq, 0, 5) || !int(g.ind, 0, M) || gioc.some(x => x.p === g.p)) return null;
+      gioc.push({ p: g.p, n: pulisciNome(g.n) || '?', c: g.c, sq: g.sq, on: !!g.on, ind: g.ind });
     }
-    const s = { v: 2, rev: m.rev, passo: m.passo, fase: m.fase, host: m.host, modo: m.modo, finale: m.finale, squadre: !!m.squadre, nsq: m.nsq,
-      gioc, ped: [], turno: 0, ri: !!m.ri, cat: null, dado: null, dest: null, dom: null, scade: null, esito: null, vince: null };
+    const s = { v: 3, rev: m.rev, passo: m.passo, fase: m.fase, host: m.host, modo: m.modo, finale: m.finale, squadre: !!m.squadre, nsq: m.nsq, altri: !!m.altri, diff: m.diff,
+      gioc, ped: [], turno: 0, ri: !!m.ri, cat: null, dado: null, dest: null, dom: null, scade: null, legge: false, asp: false, risp: [], esito: null, vince: null };
     if (s.fase === 'sala' || s.fase === 'chiusa') return s;
     if (!Array.isArray(m.ped) || !m.ped.length || m.ped.length > MAXG) return null;
     const liberi = new Set(gioc.map(g => g.p)), chiavi = new Set();
@@ -472,10 +552,17 @@ const Gioco = (function () {
       const d = m.dom, e = m.esito;
       if (!d || !cat(d.c) || !testo(d.q, 1000) || !Array.isArray(d.o) || d.o.length !== 4 || !d.o.every(x => testo(x, 500))) return null;
       s.dom = { c: d.c, q: d.q, o: d.o.slice(), fin: !!d.fin };
-      if (s.fase === 'domanda') { if (!int(m.scade, 0, M)) return null; s.scade = m.scade; }
+      if (!int(m.scade, 0, M)) return null;
+      s.scade = m.scade;
+      // risponde in segreto solo chi c'e', una volta sola, e mai la pedina di turno
+      const segreti = x => Array.isArray(x) && (s.altri || !x.length) && new Set(x).size === x.length &&
+        x.every(p => gioc.some(g => g.p === p) && !s.ped[s.turno].m.includes(p));
+      if (s.fase === 'domanda') { if (!segreti(m.risp)) return null; s.risp = m.risp.slice(); s.legge = !!m.legge; }
       else {
         if (!e || !int(e.giusta, 0, 3) || !(e.scelta === null || int(e.scelta, 0, 3)) || !(e.preso === null || cat(e.preso))) return null;
-        s.esito = { scelta: e.scelta, giusta: e.giusta, ok: !!e.ok, preso: e.preso, centro: !!e.centro };
+        if (!Array.isArray(e.altri) || !e.altri.every(x => x && int(x.i, 0, 3)) || !segreti(e.altri.map(x => x.p))) return null;
+        s.asp = !!m.asp;
+        s.esito = { scelta: e.scelta, giusta: e.giusta, ok: !!e.ok, preso: e.preso, centro: !!e.centro, altri: e.altri.map(x => ({ p: x.p, i: x.i })) };
       }
     }
     return s;
@@ -492,7 +579,7 @@ const Gioco = (function () {
   }
 
   // Unica porta d'ingresso per le intenzioni dei giocatori. Restituisce true se lo stato e' cambiato.
-  function azione(H, pub, m, dom, ora, rnd) {
+  function azione(H, pub, m, dom, ora, rnd, mem = {}) {
     const S = H.S;
     if (!m || typeof m !== 'object') return false;
     if (m.t === 'entra') return entra(H, pub, m);
@@ -511,6 +598,9 @@ const Gioco = (function () {
       case 'salta':
         if (m.passo !== S.passo || !IN_CORSO.includes(S.fase)) return false;
         passa(H); return true;
+      case 'letta':                                      // fine della lettura: il tempo parte adesso
+        if (S.fase !== 'domanda' || !S.legge) return false;
+        S.legge = false; S.scade = Math.min(S.scade, ora + TEMPO); return true;
       case 'compagno': {
         const p = S.ped[S.turno];
         if (m.passo !== S.passo || !IN_CORSO.includes(S.fase) || p.m.length < 2) return false;
@@ -518,7 +608,7 @@ const Gioco = (function () {
       }
       case 'caso': // gli avversari non scelgono: decide la sorte
         if (m.passo !== S.passo || S.fase !== 'categoria' || !S.cat.fin) return false;
-        chiedi(H, CHIAVI[rnd(6)], true, dom, ora, rnd); return true;
+        chiedi(H, CHIAVI[rnd(6)], true, dom, ora, rnd, mem); return true;
     }
     if (m.passo !== S.passo || !S.ped.length) return false; // doppio tocco o messaggio arrivato tardi
     const mia = indicePed(S, pub), tocca = pub === attivo(S), p = S.ped[S.turno];
@@ -531,40 +621,59 @@ const Gioco = (function () {
         vai(S, 'muovi'); return true;
       case 'muovi': {
         if (!tocca || S.fase !== 'muovi' || !S.dest.includes(m.a)) return false;
+        const passi = S.dado;
         p.pos = m.a; S.dest = null; S.dado = null;
         const k = CASELLE[m.a];
         if (k.t === 'T') ritira(H);
         else if (k.t === 'C') { S.cat = { fin: pronto(S) }; vai(S, 'categoria'); }
-        else chiedi(H, k.c, false, dom, ora, rnd);
+        else chiedi(H, k.c, false, dom, ora + cammino(passi), rnd, mem); // il tempo parte quando la pedina e' arrivata
         return true;
       }
       case 'categoria':
         if (S.fase !== 'categoria' || !CHIAVI.includes(m.c)) return false;
         if (S.cat.fin ? mia === S.turno : !tocca) return false; // la finale la scelgono gli avversari
-        chiedi(H, m.c, S.cat.fin, dom, ora, rnd); return true;
+        chiedi(H, m.c, S.cat.fin, dom, ora, rnd, mem); return true;
       case 'rispondi':
         if (!tocca || S.fase !== 'domanda' || !Number.isInteger(m.i) || m.i < 0 || m.i > 3) return false;
-        risolvi(H, m.i); return true;
+        risolvi(H, m.i, ora); return true;
+      // Le due che seguono non cambiano il numero di passo: non annullano mai il tocco di un altro.
+      case 'segreta':
+        if (!S.altri || S.fase !== 'domanda' || mia < 0 || mia === S.turno || pub in H.segrete || ora > S.scade + TOLLERANZA ||
+          !Number.isInteger(m.i) || m.i < 0 || m.i > 3) return false;
+        H.segrete[pub] = m.i; S.risp.push(pub); return true;
+      case 'aspetta':
+        if (S.fase !== 'esito' || S.asp) return false;
+        S.asp = true; S.scade += ASPETTA - ESITO; return true;
       case 'avanti':
         if (S.fase !== 'esito' || !(ospite || mia === S.turno || mia === succ(S))) return false;
-        if (S.vince !== null) vai(S, 'fine');
-        else if (S.esito.ok && !S.esito.centro) ritira(H);
-        else passa(H);
-        return true;
+        prosegui(H); return true;
     }
     return false;
   }
 
   // Da chiamare di continuo. Se il telefono di chi ospita si e' fermato, il tempo perso si restituisce.
   function batti(H, ora) {
-    const S = H.S, buco = H.vivo ? ora - H.vivo : 0;
+    const S = H.S, buco = H.vivo ? ora - H.vivo : 0, reso = buco > 4000 ? buco : 0;
     let cambiato = false;
-    if (S.fase === 'domanda') {
-      if (buco > 4000) { S.scade += buco; cambiato = true; }
-      if (ora > S.scade + TOLLERANZA) { risolvi(H, null); cambiato = true; }
+    if (S.fase === 'domanda' || S.fase === 'esito') {
+      if (reso) { S.scade += reso; cambiato = true; }
+      if (S.legge && ora >= S.scade - TEMPO) { S.legge = false; cambiato = true; }
+      if (S.fase === 'domanda' && ora > S.scade + TOLLERANZA) { risolvi(H, null, ora); cambiato = true; }
+      else if (S.fase === 'esito' && ora >= S.scade) { prosegui(H); cambiato = true; }
     }
+    if (reso && H.via) H.via.da += reso;
+    if (assente(H, ora)) cambiato = true;
     H.vivo = ora;
     return cambiato;
+  }
+  // Chi e' di turno resta scollegato per 45 secondi di fila: il turno passa. Durante la domanda c'e' gia' il suo tempo.
+  function assente(H, ora) {
+    const S = H.S, p = S.ped[S.turno], a = attivo(S);
+    if (!p || !(IN_CORSO.includes(S.fase) || S.fase === 'esito') || p.m.some(q => acceso(S, q))) { H.via = null; return false; }
+    if (!H.via || H.via.p !== a) H.via = { p: a, da: ora };
+    if (ora - H.via.da < ASSENTE || S.fase === 'domanda' || S.fase === 'esito') return false;
+    H.via = null; passa(H);
+    return true;
   }
 
   function classifica(S) {
@@ -572,7 +681,7 @@ const Gioco = (function () {
       (b.i === S.vince) - (a.i === S.vince) || b.g.sp.length - a.g.sp.length || b.g.ok - a.g.ok || a.i - b.i);
   }
 
-  return { CAT, CHIAVI, COLORI, SQUADRE, RUOTA, CASELLE, VICINI, N, CENTRO, MAXG, MAXNOME, TEMPO, impronta, pulisciNome, valide, soglia,
+  return { CAT, CHIAVI, COLORI, SQUADRE, RUOTA, CASELLE, VICINI, N, CENTRO, MAXG, MAXNOME, TEMPO, LETTURA, impronta, pulisciNome, chiave, valide, percorso, cammino, soglia,
     pronto, indice, indicePed, attivo, acceso, succ, quantePedine, spicchioInPalio, destinazioni, statoValido, durata, crea, azione, sostituisci, batti, classifica };
 })();
 </script>
@@ -590,6 +699,18 @@ const Gioco = (function () {
     del(k) { delete ram[k]; try { localStorage.removeItem(k); } catch { } },
     json(k) { try { return JSON.parse(this.get(k)); } catch { return null; } }
   };
+  // Domande gia' sentite su questo telefono, anche da ospite in partite altrui: chiave -> quando.
+  const leggiSentite = () => { const x = LS.json('ss.sentite'); return x && typeof x === 'object' && !Array.isArray(x) ? x : {}; };
+  let sentite = leggiSentite(), ultimaSentita = null;
+  function ricorda() {
+    const k = G.chiave(S.dom);
+    if (k === ultimaSentita) return;
+    ultimaSentita = k;
+    sentite = Object.assign(leggiSentite(), sentite, { [k]: Date.now() });
+    const tutte = Object.entries(sentite);
+    if (tutte.length > 3000) sentite = Object.fromEntries(tutte.sort((a, b) => b[1] - a[1]).slice(0, 2500));
+    LS.set('ss.sentite', JSON.stringify(sentite));
+  }
   function casuale(lungh) {
     const alf = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789', L = alf.length;
     let s = '';
@@ -686,7 +807,7 @@ const Gioco = (function () {
       };
       const t = setTimeout(chiudi, 12000);
       cl.forEach((c, i) => {
-        const eco = 'seispicchi/v2/eco/' + casuale(12);
+        const eco = 'seispicchi/v3/eco/' + casuale(12);
         c.on('error', () => { });
         c.on('connect', () => c.subscribe(eco, { qos: 1 }, e => { if (!e && !finito) c.publish(eco, '1', { qos: 1 }); }));
         c.on('message', () => { ok[i] = true; if (i === 1) chiudi(); else if (!t2) t2 = setTimeout(chiudi, 4000); });
@@ -702,7 +823,7 @@ const Gioco = (function () {
   let campioni = [], bassi = 0, bassoDa = 0;
   let fermo = false, noLib = false;
   const visto = {};
-  const topic = x => 'seispicchi/v2/' + sess.g + '/' + x;
+  const topic = x => 'seispicchi/v3/' + sess.g + '/' + x;
 
   function apriRete() {
     chiudiRete(); connessoDa = 0;
@@ -786,7 +907,7 @@ const Gioco = (function () {
     else if (ora - Math.max(ultimoHost, collegatoDa) > pausa) { pausa = Math.min(pausa * 2, 60000); apriRete(); }
   }
 
-  const RETE_AMMESSE = ['entra', 'esci', 'tira', 'muovi', 'categoria', 'rispondi', 'avanti'];
+  const RETE_AMMESSE = ['entra', 'esci', 'tira', 'muovi', 'categoria', 'rispondi', 'avanti', 'segreta', 'aspetta'];
   function daGiocatore(m) {
     if (m.eco) { if (m.eco === istanza) ultimaEco = Date.now(); return; }
     if (typeof m.u !== 'string' || m.u.length < 20 || m.u.length > 64) return;
@@ -795,7 +916,7 @@ const Gioco = (function () {
     let cambiato = false;
     if (m.t === 'sync') pubblicaTraPoco();
     if (H.S.fase === 'chiusa') return;
-    if (RETE_AMMESSE.includes(m.t)) cambiato = G.azione(H, pub, m, window.DOMANDE, Date.now(), rnd);
+    if (RETE_AMMESSE.includes(m.t)) cambiato = agisci(pub, m);
     const g = H.S.gioc[G.indice(H.S, pub)];
     if (g) { visto[pub] = Date.now(); if (!g.on) { g.on = true; cambiato = true; } }
     if (cambiato) salvaEPubblica();
@@ -826,10 +947,10 @@ const Gioco = (function () {
   function battito() {
     if (!sess || !sess.host || fermo || H.S.fase === 'chiusa' || !ancoraMio()) return;
     const ora = Date.now();
-    if (ora - H.vivo > 5000) for (const g of H.S.gioc) visto[g.p] = ora; // ero fermo io, non loro
+    if (ora - H.vivo > 5000) for (const g of H.S.gioc) if (g.on) visto[g.p] = ora; // ero fermo io, non loro
     let cambiato = G.batti(H, ora);
     for (const g of H.S.gioc) {
-      const on = g.p === H.host || ora - (visto[g.p] || (visto[g.p] = ora)) < 25000;
+      const on = g.p === H.host || ora - (visto[g.p] || (visto[g.p] = g.on ? ora : ora - 25000)) < 25000;
       if (on !== g.on) { g.on = on; cambiato = true; }
     }
     if (G.sostituisci(H)) cambiato = true;
@@ -838,6 +959,7 @@ const Gioco = (function () {
   }
 
   /* ---------- intenzioni ---------- */
+  function agisci(pub, m) { H.leggo = potraLeggere(); return G.azione(H, pub, m, window.DOMANDE, Date.now(), rnd, sentite); }
   let attesa = null, cambioPasso = 0;
   const DI_GIOCO = ['tira', 'muovi', 'categoria', 'caso', 'rispondi', 'avanti', 'avvia', 'sala', 'salta', 'compagno'];
   const bloccato = () => !!attesa && !!S && attesa.passo === S.passo && Date.now() - attesa.t < 4000;
@@ -847,18 +969,373 @@ const Gioco = (function () {
     if (!confermato && DI_GIOCO.includes(t) && Date.now() - cambioPasso < 500) return;
     if (sess.host && !ancoraMio()) return;
     const m = Object.assign({ t, passo: S.passo }, extra);
-    if (sess.host) { if (G.azione(H, io, m, window.DOMANDE, Date.now(), rnd)) salvaEPubblica(); return; }
+    if (sess.host) { if (agisci(io, m)) salvaEPubblica(); return; }
     if (!voce(m)) { nota('Non sei collegato: riprova fra un attimo'); return; }
     attesa = { passo: S.passo, t: Date.now() };
     ridisegna();
   }
 
+  // Tocchi che non fanno avanzare il gioco: non mettono in attesa gli altri tasti e, se si perdono, si rifanno.
+  function manda(t, extra) {
+    if (Date.now() - cambioPasso < 500 || (sess.host && !ancoraMio())) return false;
+    const m = Object.assign({ t, passo: S.passo }, extra);
+    if (sess.host) { if (agisci(io, m)) salvaEPubblica(); return true; }
+    if (!voce(m)) { nota('Non sei collegato: riprova fra un attimo'); return false; }
+    return true;
+  }
+  // La mia risposta segreta a questa domanda: indice, -1 se data ma non so piu' quale (pagina ricaricata), null se manca.
+  let segreta = null;
+  function miaSegreta() {
+    if (!S || S.fase !== 'domanda') return null;
+    const mia = segreta && segreta.q === S.dom.q ? segreta : null;
+    if (S.risp.includes(io)) return mia ? mia.i : -1;
+    return mia && Date.now() - mia.t < 4000 ? mia.i : null;
+  }
+  function rispondiInSegreto(i) {
+    if (miaSegreta() !== null) return;
+    const prima = segreta;
+    segreta = { q: S.dom.q, i, t: Date.now() };
+    if (!manda('segreta', { i })) segreta = prima;
+    ridisegna();
+  }
+
+  const oraHost = () => Date.now() + (sess.host ? 0 : scarto || 0);
+
+  // La pedina cammina: percorso ricavato dallo stato di prima (partenza e dado) e da quello nuovo (arrivo).
+  let giro = null;
+  const inCammino = () => !!giro && !!S && giro.passo === S.passo && Date.now() < giro.fino;
+  function avviaCammino(prima) {
+    giro = null;
+    if (menoMoto.matches || document.hidden || prima.fase !== 'muovi' || S.passo !== prima.passo + 1 || S.turno !== prima.turno) return;
+    if (!['domanda', 'categoria', 'tira'].includes(S.fase)) return;
+    const da = prima.ped[prima.turno], p = S.ped[S.turno];
+    if (!da || !p || da.k !== p.k || da.pos === p.pos) return;
+    const strada = G.percorso(da.pos, prima.dado, p.pos);
+    if (!strada) return;
+    let dura = G.cammino(prima.dado);
+    // la domanda si apre su tutti i telefoni quando mancano 30 secondi: chi e' in ritardo cammina meno
+    if (S.fase === 'domanda') dura = Math.min(dura, S.scade - G.TEMPO - (S.legge ? G.LETTURA : 0) - oraHost());
+    if (dura < 250) return;
+    giro = { passo: S.passo, k: p.k, strada, dado: prima.dado, dura, fino: Date.now() + dura };
+    setTimeout(fineCammino, dura + 5);
+    scrollTo(0, 0);
+  }
+  function fineCammino() {
+    if (!giro || inCammino()) return;
+    giro = null; cambioPasso = Date.now();         // il blocco del doppio tocco riparte da qui
+    if (S && S.fase === 'domanda') scrollTo(0, 0);
+    voceDelPasso(); ridisegna();
+  }
+
+  // Una volta sola: solo quando l'esito arriva in diretta dopo un passo precedente.
+  let festaT;
+  function festeggia() {
+    const E = S.esito;
+    if (document.hidden || S.fase !== 'esito' || !(E.preso || S.vince !== null)) return;
+    const p = S.ped[S.turno], c = E.preso ? G.CAT[E.preso] : { col: '#ffd23f' }, j = G.RUOTA.indexOf(E.preso), r = 20;
+    const pezzi = pedina(E.preso ? Object.assign({}, p, { sp: p.sp.filter(x => x !== E.preso) }) : p, S.turno, r);
+    if (E.preso) {
+      const [dx, dy] = punto(26, j * 60);
+      pezzi.splice(2, 0, svg('path', { class: 'nuovo', style: `--dx:${dx.toFixed(1)}px;--dy:${dy.toFixed(1)}px`, d: spicchio(r * .84, j), fill: c.col, stroke: '#10121a', 'stroke-width': r * .07 }));
+    }
+    const testo = E.preso ? [chi(p) + ' prende lo spicchio di ' + c.n] : [chi(p) + ' vince la partita'];
+    $('festa').replaceChildren(el('div', { class: 'velo', style: 'background:' + c.col }), el('div', { class: 'targa', style: 'border-color:' + c.col },
+      svg('svg', { width: 180, height: 180, viewBox: '-21 -21 42 42' }, pezzi), el('div', null, testo)));
+    $('festa').classList.add('su');
+    clearTimeout(festaT); festaT = setTimeout(() => { $('festa').classList.remove('su'); $('festa').replaceChildren(); }, 1900);
+  }
+
   function segnala(prima) {
-    if (S && (!prima || prima.passo !== S.passo)) cambioPasso = Date.now();
-    if (!S || !S.ped.length || !['tira', 'categoria'].includes(S.fase) || (prima && prima.passo === S.passo)) return;
+    if (!S || (prima && prima.passo === S.passo)) return;
+    cambioPasso = Date.now(); giro = null;
+    if ((S.fase === 'domanda' || S.fase === 'esito') && G.indice(S, io) >= 0) ricorda();
+    if (prima && S.passo > prima.passo) { avviaCammino(prima); festeggia(); suoniDelPasso(prima); }
+    voceDelPasso();
+    if (!S.ped.length || !['tira', 'categoria'].includes(S.fase)) return;
     const prima1 = prima && prima.ped.length ? G.attivo(prima) : null;
-    if (G.attivo(S) === io && prima1 !== io)
-      try { navigator.vibrate && navigator.vibrate(120); } catch { }
+    if (G.attivo(S) === io && prima1 !== io) vibra();
+  }
+  function vibra() { try { navigator.vibrate && navigator.vibrate(120); } catch { } }
+
+  // Chi deve toccare e non lo fa da 25 secondi vede "Tocca a te". Nella domanda finale tocca agli avversari.
+  let richiamato = false;
+  function richiama() {
+    const mia = S ? G.indicePed(S, io) : -1;
+    const tocca = !!S && mia >= 0 && !inCammino() && (S.fase === 'categoria' && S.cat.fin ? mia !== S.turno
+      : ['tira', 'muovi', 'categoria'].includes(S.fase) && G.attivo(S) === io);
+    const su = tocca && !fermo && schermo === 'gioco' && Date.now() - cambioPasso >= 25000, z = $('z-pannello');
+    if (su && !richiamato) vibra();
+    richiamato = su;
+    if (z) z.classList.toggle('richiamo', su);
+    $('richiamo').classList.toggle('nascosto', !(su && z && z.getBoundingClientRect().bottom < 90)); // solo se la carta e' fuori vista
+  }
+
+  /* ---------- audio: tutto con WebAudio, cosi' i volumi valgono anche su iPhone ----------
+     Di partenza suona solo il telefono di chi ospita; gli altri possono accendere il proprio. */
+  const imp = { host: true, ospite: false, gen: .8, eff: .8, mus: .7, voce: 1, effOn: true, musOn: true, voceOn: true, opz: true, scelta: '' }; // scelta: voce preferita, vuota = automatica
+  { const x = LS.json('ss.audio') || {}; for (const k in imp) if (typeof x[k] === typeof imp[k] && (typeof x[k] !== 'number' || (x[k] >= 0 && x[k] <= 1))) imp[k] = x[k]; }
+  const ruolo = () => !sess || sess.host ? 'host' : 'ospite';
+  const audioAcceso = () => imp[ruolo()] && !fermo;
+  let ctx = null, bus = null, rumore = null, ultimoTic = 0, voceSbloccata = false;
+
+  function creaAudio() {
+    const A = window.AudioContext || window.webkitAudioContext;
+    if (!A) return;
+    ctx = new A();
+    const g = a => { const x = ctx.createGain(); x.connect(a); return x; };
+    const limite = ctx.createDynamicsCompressor(); limite.connect(ctx.destination);
+    const gen = g(limite), giu = g(gen);             // giu: abbassa la musica mentre la voce legge
+    bus = { gen, giu, eff: g(gen), mus: g(giu), voce: g(gen) };
+    rumore = ctx.createBuffer(1, ctx.sampleRate / 4, ctx.sampleRate);
+    const d = rumore.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    for (const k of ['gen', 'eff', 'mus', 'voce']) bus[k].gain.value = livello(k);
+  }
+  function livello(k) { // l'orecchio sente in modo non lineare: volume al quadrato
+    return k === 'gen' ? (audioAcceso() ? imp.gen ** 2 : 0) : imp[k + 'On'] ? imp[k] ** 2 : 0;
+  }
+  function regola() {
+    LS.set('ss.audio', JSON.stringify(imp));
+    // su iPhone "playback" suona anche col tasto silenzioso inserito (dove il browser lo permette)
+    try { if (navigator.audioSession) navigator.audioSession.type = audioAcceso() ? 'playback' : 'auto'; } catch { }
+    if (bus) for (const k of ['gen', 'eff', 'mus', 'voce']) bus[k].gain.setTargetAtTime(livello(k), ctx.currentTime, .03);
+    if (inLettura && !vuoleVoce()) zitta();
+    cima();
+  }
+  // I browser fanno partire l'audio solo da un tocco, e dopo il blocco schermo puo' servirne un altro.
+  function sbloccaAudio() {
+    if (!audioAcceso()) return;
+    try {
+      if (navigator.audioSession) navigator.audioSession.type = 'playback';
+      if (!ctx) creaAudio();
+      if (ctx && ctx.state !== 'running') {
+        const c = ctx;
+        Promise.resolve(c.resume()).then(cima).catch(() => { });
+        // rimasto muto (capita dopo una telefonata): si butta, il prossimo tocco ne crea uno nuovo
+        setTimeout(() => { if (ctx === c && c.state !== 'running' && !document.hidden) { ctx = bus = null; try { c.close(); } catch { } } }, 1500);
+      }
+    } catch { }
+    if (!voceSbloccata && window.speechSynthesis && imp.voceOn) try {
+      voceSbloccata = true;
+      const u = new SpeechSynthesisUtterance(' '); u.volume = 0; u.lang = 'it-IT'; speechSynthesis.speak(u);
+    } catch { }
+    caricaIndice();
+  }
+  for (const e of ['touchend', 'click', 'keydown']) document.addEventListener(e, sbloccaAudio, true);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { zitta(); if (ctx) Promise.resolve(ctx.suspend()).catch(() => { }); }
+    else { voceSbloccata = false; if (ctx && audioAcceso()) Promise.resolve(ctx.resume()).then(cima).catch(() => { }); }
+  });
+  const suonabile = () => !!ctx && ctx.state === 'running' && audioAcceso();
+
+  /* effetti */
+  function tono(t, freq, dura, tipo, vol, fino, dove) {
+    const o = ctx.createOscillator(), g = ctx.createGain(), t0 = ctx.currentTime + t;
+    o.type = tipo; o.frequency.setValueAtTime(freq, t0);
+    if (fino) o.frequency.exponentialRampToValueAtTime(fino, t0 + dura);
+    g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + .008); g.gain.exponentialRampToValueAtTime(.0001, t0 + dura);
+    o.connect(g); g.connect(dove || bus.eff); o.start(t0); o.stop(t0 + dura + .02);
+  }
+  function soffio(t, dura, vol, freq, dove) {
+    const b = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), t0 = ctx.currentTime + t;
+    b.buffer = rumore; f.type = 'bandpass'; f.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(.0001, t0 + dura);
+    b.connect(f); f.connect(g); g.connect(dove || bus.eff); b.start(t0, Math.random() * .1, dura + .02);
+  }
+  const SUONI = {
+    dado() { [0, .08, .15, .25, .38].forEach((t, i) => { soffio(t, .06, .9, 1900 - i * 200); tono(t, 240 - i * 25, .05, 'triangle', .25, 110); }); },
+    pedina(passi, ogni) { for (let i = 1; i <= passi; i++) { tono(i * ogni - .03, 420 + i * 45, .07, 'triangle', .3, 260); soffio(i * ogni - .03, .03, .25, 1200); } },
+    giusto() { tono(0, 660, .16, 'triangle', .35); tono(.12, 990, .3, 'triangle', .35); },
+    sbagliato() { tono(0, 233, .22, 'triangle', .4, 196); tono(.2, 185, .4, 'triangle', .4, 139); },
+    spicchio() { [523, 659, 784, 1047].forEach((f, i) => tono(i * .1, f, .35, 'triangle', .35)); tono(.4, 1568, .6, 'sine', .15); },
+    turno() { tono(0, 587, .18, 'sine', .3); tono(.13, 440, .28, 'sine', .3); },
+    vittoria() { [523, 523, 523, 698, 880, 1047].forEach((f, i) => { const t = [0, .13, .26, .39, .6, .8][i], d = i > 2 ? .7 : .12; tono(t, f, d, 'triangle', .35); if (i > 2) tono(t, f / 2, d, 'sine', .25); }); },
+    tic() { tono(0, 880, .05, 'triangle', .2); }
+  };
+  function suona(nome, ...a) {
+    if (!audioAcceso() || !imp.effOn || !ctx || document.hidden) return;
+    try {
+      if (ctx.state === 'running') return SUONI[nome](...a);
+      const t = Date.now();                        // appena sbloccato: si aspetta un attimo, ma niente suoni in ritardo
+      Promise.resolve(ctx.resume()).then(() => { if (Date.now() - t < 400 && suonabile()) SUONI[nome](...a); }).catch(() => { });
+    } catch { }
+  }
+  function suoniDelPasso(prima) {
+    if (S.fase === 'muovi') suona('dado');
+    if (giro) suona('pedina', giro.dado, Math.max(200, giro.dura - 100) / 1000 / giro.dado);
+    else if (prima.fase === 'muovi' && S.turno === prima.turno && prima.ped[prima.turno] && S.ped[S.turno] && prima.ped[prima.turno].pos !== S.ped[S.turno].pos) suona('pedina', 1, .05);
+    if (S.fase === 'esito') suona(S.vince !== null ? 'vittoria' : S.esito.preso ? 'spicchio' : S.esito.ok ? 'giusto' : 'sbagliato');
+    if (['tira', 'categoria'].includes(S.fase) && (S.turno !== prima.turno || !prima.ped.length)) suona('turno');
+  }
+
+  /* musica: giro d'accordi morbido, originale, composto sul momento: melodia, ritmo e ordine delle parti cambiano sempre */
+  const PARTI = [
+    [[41, 57, 60, 64, 67], [38, 57, 60, 64, 65], [43, 58, 62, 65, 69], [36, 58, 62, 64, 69]],
+    [[46, 57, 62, 65, 69], [45, 55, 60, 64, 67], [43, 58, 62, 65, 69], [36, 58, 62, 64, 69]],
+    [[38, 57, 60, 64, 65], [43, 59, 64, 65, 69], [43, 58, 62, 65, 69], [36, 58, 62, 64, 69]]
+  ], SCALA = [65, 67, 69, 72, 74, 77, 79, 81], BATTERE = [[0, 3, 6], [1, 4, 6], [0, 5], [2, 5], [0, 3]];
+  const OTTAVO = 60 / 88 / 2, caso = n => Math.floor(Math.random() * n), hz = m => 440 * 2 ** ((m - 69) / 12);
+  let mus = null;
+  function musica() {
+    const vuole = suonabile() && imp.musOn && !!sess && !!S && S.fase !== 'chiusa' && !document.hidden;
+    if (!vuole) { mus = null; return; }
+    if (!mus || mus.ctx !== ctx || mus.t < ctx.currentTime - .5) mus = { ctx, t: ctx.currentTime + .1, ott: 0, batt: mus ? mus.batt : 0, parte: 0, nota: 3 };
+    while (mus.t < ctx.currentTime + .7) { ottavo(mus.t - ctx.currentTime); mus.t += OTTAVO * (mus.ott % 2 ? .88 : 1.12); mus.ott = (mus.ott + 1) % 8; if (!mus.ott) mus.batt++; }
+  }
+  function ottavo(t) {
+    const m = mus, o = m.ott, d = bus.mus, pensa = S.fase === 'domanda';
+    if (!o) {
+      if (m.batt % 4 === 0) m.parte = m.batt % 8 === 0 ? 0 : caso(3);
+      m.ritmo = BATTERE[caso(BATTERE.length)]; m.canta = !pensa && Math.random() < .5; m.vuoto = m.batt % 16 >= 12;
+    }
+    const [basso, ...acc] = PARTI[m.parte][m.batt % 4];
+    if (o === 0 || o === 4 || (o === 3 && !m.vuoto)) tono(t, hz(o === 4 ? basso + 7 : basso), o ? .5 : .8, 'sine', o === 3 ? .16 : .3, 0, d);
+    if (m.ritmo.includes(o)) acc.forEach((n, i) => { tono(t + i * .012, hz(n), 1.3, 'sine', .075, 0, d); tono(t + i * .012, hz(n + 12), .5, 'sine', .014, 0, d); });
+    if (!m.vuoto) soffio(t, .05, o % 2 ? .05 : .025, 6000, d);
+    if (!m.vuoto && (o === 2 || o === 6)) soffio(t, .04, .06, 1700, d);
+    if (m.canta && Math.random() < (o % 2 ? .3 : .45)) {
+      m.nota = Math.max(0, Math.min(SCALA.length - 1, m.nota + caso(5) - 2));
+      tono(t, hz(SCALA[m.nota]), .55, 'triangle', .07, 0, d);
+    }
+  }
+  function abbassaMusica(si) { if (bus) bus.giu.gain.setTargetAtTime(si ? .15 : 1, ctx.currentTime, si ? .12 : .6); }
+  setInterval(() => { try { musica(); } catch { } }, 150);
+
+  /* voce: il file audio/<id>.mp3 se c'e' (id dal testo), altrimenti la voce italiana del telefono */
+  let indiceVoci = null, indiceChiesto = false;
+  function caricaIndice() {
+    if (indiceChiesto || !imp.voceOn) return;
+    indiceChiesto = true;
+    fetch('audio/indice.json').then(r => r.ok ? r.json() : []).then(x => {
+      indiceVoci = new Set((Array.isArray(x) ? x : x && Array.isArray(x.ids) ? x.ids : Object.keys(x || {})).filter(k => typeof k === 'string' && /^[0-9a-f]{12}$/.test(k)));
+    }).catch(() => { setTimeout(() => { indiceChiesto = false; }, 30000); });
+  }
+  async function idTesto(t) {
+    const h = new Uint8Array(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(t)));
+    return Array.from(h.slice(0, 6), x => x.toString(16).padStart(2, '0')).join('');
+  }
+  async function fileVoce(testo) { // suono pronto, o null
+    if (!indiceVoci || !indiceVoci.size || !suonabile()) return null;
+    try {
+      const id = await idTesto(testo);
+      if (!indiceVoci.has(id)) return null;
+      const stop = new AbortController(), t = setTimeout(() => stop.abort(), 4000);
+      const r = await fetch('audio/' + id + '.mp3', { signal: stop.signal }), dati = r.ok ? await r.arrayBuffer() : null;
+      clearTimeout(t);
+      return dati && await new Promise((si, no) => { const p = ctx.decodeAudioData(dati, si, no); if (p && p.catch) p.catch(no); });
+    } catch { return null; }
+  }
+  // La voce deve essere maschile. I browser non dicono il genere: si riconosce dal nome (Apple, Microsoft, Google).
+  const nomeVoce = v => v.name + ' ' + v.voiceURI;
+  const maschile = v => /\b(luca|cosimo|diego|giuseppe|benigno|calimero|cataldo|gianni|lisandro|rinaldo|eddy|reed|rocko|grandpa|nonno)\b|it-it-x-it[cd]\b/i.test(nomeVoce(v));
+  function vociItaliane() { // dalla migliore alla peggiore
+    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return [];
+    const voto = v => (maschile(v) ? 10 : 0) + (/natural|neural|premium|enhanced|migliorat|ottimizzat/i.test(nomeVoce(v)) ? 3 : 0) +
+      (/google|siri/i.test(nomeVoce(v)) ? 1 : 0) - (/\b(eddy|flo|grandma|grandpa|nonn[ao]|reed|rocko|sandy|shelley)\b|compact/i.test(nomeVoce(v)) ? 4 : 0);
+    return speechSynthesis.getVoices().filter(v => /^it([-_]|$)/i.test(v.lang)).sort((a, b) => voto(b) - voto(a));
+  }
+  function voceItaliana() { // undefined: elenco non ancora pronto; null: il telefono non ne ha
+    const v = vociItaliane();
+    return v.find(x => x.voiceURI === imp.scelta) || v[0] || (window.speechSynthesis && window.SpeechSynthesisUtterance && !speechSynthesis.getVoices().length ? undefined : null);
+  }
+  try { speechSynthesis.getVoices(); } catch { }
+  const vuoleVoce = () => audioAcceso() && imp.voceOn && imp.gen > 0 && imp.voce > 0 && !document.hidden;
+  // chi ospita lo dice alla logica prima di ogni domanda: il tempo aspetta solo se la voce puo' davvero partire
+  const potraLeggere = () => vuoleVoce() && !!ctx && ctx.state === 'running' && (voceItaliana() !== null || !!(indiceVoci && indiceVoci.size));
+
+  let inLettura = null, fermaVoce = null, frase = null;
+  function diciFile(suono) {
+    return new Promise(si => {
+      const b = ctx.createBufferSource(); b.buffer = suono; b.connect(bus.voce);
+      const t = setTimeout(fine, suono.duration * 1000 + 1500);
+      function fine() { clearTimeout(t); fermaVoce = null; try { b.stop(); } catch { } si(); }
+      b.onended = fine; fermaVoce = fine; b.start();
+    });
+  }
+  function diciSintesi(testo) {
+    return new Promise(si => {
+      const v = voceItaliana();
+      if (v === null) return si();
+      const u = frase = new SpeechSynthesisUtterance(testo);  // tenuta da parte: alcuni browser la perdono a meta'
+      u.lang = 'it-IT'; if (v) u.voice = v;
+      u.volume = imp.gen * imp.voce;                          // su iPhone lo decide solo il volume del telefono
+      let t = setTimeout(fine, 3500);                         // non parte: si prosegue
+      function fine() { clearTimeout(t); if (frase === u) frase = null; fermaVoce = null; u.onend = u.onerror = null; try { speechSynthesis.cancel(); } catch { } si(); }
+      u.onstart = () => { clearTimeout(t); t = setTimeout(fine, 3000 + testo.length * 130); };
+      u.onend = u.onerror = fine; fermaVoce = fine;
+      try { speechSynthesis.speak(u); } catch { fine(); }
+    });
+  }
+  async function leggi(domanda, opzioni) {
+    zitta();
+    const mia = inLettura = { q: domanda }, viva = () => inLettura === mia;
+    try {
+      const q = await fileVoce(domanda);
+      if (viva()) { abbassaMusica(true); await (q ? diciFile(q) : diciSintesi(domanda)); }
+      // le registrazioni hanno solo la domanda: niente risposte, per non mescolare due voci
+      if (viva() && !q && opzioni.length) await diciSintesi(opzioni.map((x, i) => 'ABCD'[i] + ': ' + x).join('. ') + '.');
+    } catch { }
+    if (viva()) zitta();
+  }
+  function zitta() {
+    if (!inLettura) return;
+    inLettura = null; if (fermaVoce) fermaVoce();
+    abbassaMusica(false);
+    // da qui parte il tempo per tutti
+    if (sess && sess.host && H && H.S.fase === 'domanda' && H.S.legge && agisci(io, { t: 'letta' })) salvaEPubblica();
+  }
+  let domandaLetta = null;
+  function voceDelPasso() {
+    if (!S || S.fase !== 'domanda') { domandaLetta = null; zitta(); return; }
+    if (inCammino() || domandaLetta === S.dom.q) return;
+    domandaLetta = S.dom.q;
+    if (potraLeggere()) leggi(S.dom.q, imp.opz ? S.dom.o : []);
+  }
+
+  /* barra in alto e impostazioni, in ogni schermata */
+  function cima() {
+    const muto = audioAcceso() && !(ctx && ctx.state === 'running'), c = $('cima'), f = [audioAcceso(), muto].join();
+    if (c.dataset.f === f) return;
+    c.dataset.f = f;
+    c.replaceChildren(el('div', null, el('button', { class: 'mini', 'aria-pressed': String(audioAcceso()), onclick: () => {
+      if (muto) { sbloccaAudio(); return; }
+      imp[ruolo()] = !imp[ruolo()]; regola(); sbloccaAudio(); if (!audioAcceso()) zitta(); else suona('giusto');
+    } }, muto ? 'Tocca per l\'audio' : audioAcceso() ? 'Audio: acceso' : 'Audio: spento'), el('button', { class: 'mini', onclick: impostazioni }, 'Impostazioni')));
+  }
+  function impostazioni() {
+    const fuori = $('imposta'), prima = document.activeElement;
+    const chiudi = () => { fuori.classList.add('nascosto'); fuori.replaceChildren(); if (window.speechSynthesis) speechSynthesis.onvoiceschanged = null; document.removeEventListener('keydown', esc); if (prima && prima.focus) prima.focus(); };
+    const esc = e => { if (e.key === 'Escape') chiudi(); };
+    const interruttore = (chiave, testo, sotto) => {
+      const i = el('input', { type: 'checkbox', onchange() { imp[chiave] = this.checked; regola(); sbloccaAudio(); } }); i.checked = imp[chiave];
+      return el('label', { class: 'spunta' }, i, el('span', null, testo, sotto && el('span', { class: 'nota2' }, sotto)));
+    };
+    const cursore = (chiave, testo) => {
+      const i = el('input', { type: 'range', min: 0, max: 100, step: 5, 'aria-label': testo, oninput() { imp[chiave] = Number(this.value) / 100; regola(); } }); i.value = Math.round(imp[chiave] * 100);
+      return i;
+    };
+    const suoVoce = (ruolo() === 'host' ? 'Il tempo per rispondere parte a fine lettura, al massimo dopo 20 secondi.' : 'Legge solo per te: il tempo lo decide chi ospita.');
+    const boxVoce = el('div');
+    const scegliVoce = () => { // l'elenco delle voci puo' arrivare in ritardo
+      const tutte = vociItaliane(), v = voceItaliana();
+      const nomeCorto = x => x.name + (maschile(x) ? ' (maschile)' : '');
+      const sel = el('select', { 'aria-label': 'Voce italiana', style: 'width:100%', onchange() { imp.scelta = this.value; regola(); scegliVoce(); } },
+        el('option', { value: '' }, 'Automatica: maschile, se c\'è'), tutte.map(x => el('option', { value: x.voiceURI }, nomeCorto(x))));
+      sel.value = tutte.some(x => x.voiceURI === imp.scelta) ? imp.scelta : '';
+      boxVoce.replaceChildren(...(tutte.length ? [sel] : []), el('p', { class: 'tenue piccolo' }, v === undefined ? 'Sto ancora cercando le voci di questo telefono.' : v === null ? 'Su questo telefono non c\'è una voce italiana.'
+        : !tutte.some(maschile) ? 'Su questo telefono non trovo una voce italiana maschile: uso ' + v.name + '.' : 'In uso: ' + v.name + '.'));
+    };
+    scegliVoce(); if (window.speechSynthesis) speechSynthesis.onvoiceschanged = scegliVoce;
+    const testa = el('h2', { tabindex: -1 }, 'Impostazioni audio');
+    fuori.replaceChildren(el('div', { class: 'carta', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Impostazioni audio' }, testa,
+      interruttore(ruolo(), 'Audio di questo telefono', ruolo() === 'host' ? 'Suona solo il telefono di chi ospita, se gli altri non accendono il proprio.' : 'Di solito suona solo chi ospita. Accendilo se giocate lontani.'), cursore('gen', 'Volume generale'),
+      interruttore('effOn', 'Effetti'), cursore('eff', 'Volume degli effetti'),
+      interruttore('musOn', 'Musica'), cursore('mus', 'Volume della musica'),
+      interruttore('voceOn', 'Voce che legge le domande', suoVoce), cursore('voce', 'Volume della voce'), boxVoce,
+      interruttore('opz', 'Legge anche le quattro risposte', 'Solo con la voce del telefono: le registrazioni leggono la domanda.'),
+      el('button', { onclick: () => { sbloccaAudio(); suona('giusto'); if (vuoleVoce() && !(S && S.fase === 'domanda')) setTimeout(() => leggi('Questa è la voce che legge le domande.', []), 500); } }, 'Prova'),
+      el('p', { class: 'tenue piccolo' }, 'Se non senti niente alza il volume del telefono; su iPhone controlla anche il tasto silenzioso.'),
+      el('button', { class: 'primo', onclick: chiudi }, 'Chiudi')));
+    fuori.classList.remove('nascosto'); document.addEventListener('keydown', esc); testa.focus();
   }
 
   /* ---------- schermo acceso ---------- */
@@ -875,7 +1352,7 @@ const Gioco = (function () {
     if (!sess || fermo || !window.mqtt) return;
     // dopo un blocco dello schermo la connessione puo' sembrare viva ed essere morta: si riapre
     if (!collegato || Date.now() - nascostoDa > 8000) apriRete(); else if (!sess.host) voce({ t: 'sync' });
-    battito();
+    battito(); fineCammino();
   });
   window.addEventListener('online', () => { if (svegliaAttesa) svegliaAttesa(); if (sess && !fermo && !collegato && window.mqtt) apriRete(); });
 
@@ -935,10 +1412,11 @@ const Gioco = (function () {
   const punto = (r, gradi) => { const a = (gradi - 90) * Math.PI / 180; return [r * Math.cos(a), r * Math.sin(a)]; };
   const f2 = p => p.map(x => x.toFixed(2)).join(' ');
   // La pedina: bordo e centro del colore del giocatore, col suo numero; attorno i sei spicchi, accesi se vinti.
+  const spicchio = (q, j) => `M0 0L${f2(punto(q, j * 60 - 30))}A${q} ${q} 0 0 1 ${f2(punto(q, j * 60 + 30))}Z`;
   function pedina(p, i, r) {
     const c = G.COLORI[p.c], q = r * .84;
     return [svg('circle', { r, fill: c[1], stroke: '#10121a', 'stroke-width': r * .08 }),
-      G.RUOTA.map((k, j) => svg('path', { d: `M0 0L${f2(punto(q, j * 60 - 30))}A${q} ${q} 0 0 1 ${f2(punto(q, j * 60 + 30))}Z`,
+      G.RUOTA.map((k, j) => svg('path', { d: spicchio(q, j),
         fill: p.sp.includes(k) ? G.CAT[k].col : '#232838', stroke: '#10121a', 'stroke-width': r * .07 })),
       svg('circle', { r: r * .43, fill: c[1], stroke: '#10121a', 'stroke-width': r * .08 }),
       svg('text', { y: r * .2, 'text-anchor': 'middle', 'font-size': r * .56, 'font-weight': 800, fill: c[2] }, String(i + 1))];
@@ -1017,6 +1495,7 @@ const Gioco = (function () {
   let entrataDa = 0, modifica = false, strumentiAperti = false, eroDentro = false;
 
   function ridisegna() {
+    cima();
     if (!sess) return home();
     avvisa();
     if (fermo) return messaggio('doppia', 'Partita aperta in un\'altra scheda', 'Questa scheda si è fermata per non fare confusione. Continua nell\'altra, oppure riprendi da qui.',
@@ -1061,8 +1540,8 @@ const Gioco = (function () {
   function home() {
     const u = LS.json('ss.ultima');
     const sopra = [el('p', { class: 'tenue' }, 'Il quiz a spicchi da giocare a tavola, ognuno dal suo telefono. Da 2 a 10 giocatori.')];
-    if (u && u.g && ((LS.json(kH(u.g)) || {}).S || {}).v === 2) sopra.push(el('a', { class: 'bottone', href: base() + '?g=' + u.g + '&b=' + u.b }, 'Riprendi l\'ultima partita'));
-    schermoModulo('home', 'Crea una partita', 'Tu ospiti: tieni questa pagina aperta per tutta la partita. Gli altri entrano con un link.', 'Crea la partita', creaPartita, sopra);
+    if (u && u.g && ((LS.json(kH(u.g)) || {}).S || {}).v === 3) sopra.push(el('a', { class: 'bottone', href: base() + '?g=' + u.g + '&b=' + u.b }, 'Riprendi l\'ultima partita'));
+    schermoModulo('home', 'Crea una partita', 'Tu ospiti: tieni questa pagina aperta per tutta la partita. Gli altri entrano con un link. Ospiti chi ha più batteria e non aspetta telefonate.', 'Crea la partita', creaPartita, sopra);
   }
 
   async function copia() {
@@ -1096,6 +1575,7 @@ const Gioco = (function () {
     ['breve', 'Breve', 'Bastano 3 spicchi'], ['veloce', 'Veloce', 'Lo spicchio si vince su ogni casella del colore']];
   const FINALI = [['rapido', 'Finale rapido', 'Con gli spicchi si va subito al centro'],
     ['classico', 'Finale classico', 'Al centro si arriva solo col tiro esatto']];
+  const LIVELLI = [[0, 'Generale', 'Facili, medie e difficili mescolate'], [1, 'Facile', 'Per tutti'], [2, 'Media', 'Ci si pensa un po\''], [3, 'Difficile', 'Per chi ne sa']];
   const nomeModo = x => MODI.find(m => m[0] === x)[1], nomeFinale = x => FINALI.find(m => m[0] === x)[1];
 
   function scelta(nome, titolo, voci, attuale, chiave, extra) {
@@ -1126,20 +1606,26 @@ const Gioco = (function () {
           : [el('ul', { class: 'elenco' }, tutti.map(x => riga(x.g, x.i)))])];
     });
     const nDom = ospite ? G.valide(window.DOMANDE).length : 1;
-    zona('comandi', [ospite, n, q, S.modo, S.finale, S.squadre, S.nsq, nDom], () => {
+    zona('comandi', [ospite, n, q, S.modo, S.finale, S.squadre, S.nsq, S.altri, S.diff, nDom], () => {
       const cambia = el('button', { onclick: () => { modifica = true; ridisegna(); } }, 'Cambia nome o colore');
       if (!ospite) return el('section', { class: 'carta' }, el('h2', null, 'Sei dentro'),
-        el('p', { class: 'tenue' }, `Partita ${nomeModo(S.modo).toLowerCase()}, ${nomeFinale(S.finale).toLowerCase()}, ${G.durata(q, S.modo, S.finale)}. Si comincia quando chi ospita dà il via.`),
+        el('p', { class: 'tenue' }, `Partita ${nomeModo(S.modo).toLowerCase()}, ${nomeFinale(S.finale).toLowerCase()}, ${G.durata(q, S.modo, S.finale)}. Difficoltà delle domande: ${LIVELLI[S.diff][1].toLowerCase()}${S.altri ? '. Rispondono anche gli altri, in segreto' : ''}. Si comincia quando chi ospita dà il via.`),
         cambia, el('button', { onclick: () => fai('esci') }, 'Esci dalla partita'));
       const sq = el('input', { type: 'checkbox', onchange() { fai('opz', { squadre: this.checked }); } }); sq.checked = S.squadre;
+      const altri = el('input', { type: 'checkbox', onchange() { fai('opz', { altri: this.checked }); } }); altri.checked = S.altri;
       const quante = el('select', { 'aria-label': 'Numero di squadre', onchange() { fai('opz', { nsq: Number(this.value) }); } },
         [2, 3, 4, 5, 6].map(x => el('option', { value: x, selected: x === S.nsq }, x + ' squadre')));
       return el('section', { class: 'carta' },
         scelta('modo', 'Durata', MODI, S.modo, 'modo', v => G.durata(q, v, S.finale)),
         scelta('finale', 'Finale', FINALI, S.finale, 'finale'),
+        scelta('diff', 'Difficoltà delle domande', LIVELLI, S.diff, 'diff'),
         el('fieldset', null, el('legend', null, 'Squadre'),
-          el('label', { class: 'spunta' }, sq, el('span', null, 'A squadre', el('span', { class: 'nota2' }, 'Una pedina per squadra, si gioca a turno. Utile se siete in tanti.'))),
+          el('label', { class: 'spunta' }, sq, el('span', null, 'A squadre', el('span', { class: 'nota2' }, 'Una pedina per squadra, si gioca a turno. Utile se siete in tanti.'),
+            n >= 7 && el('span', { class: 'nota2 vale' }, 'Consigliato: si aspetta molto meno.'))),
           S.squadre && el('div', { class: 'riga' }, quante, el('button', { class: 'cresci', onclick: () => fai('opz', { mescola: true }) }, 'Rimescola'))),
+        el('fieldset', null, el('legend', null, 'Mentre si aspetta'),
+          el('label', { class: 'spunta' }, altri, el('span', null, 'Rispondono anche gli altri', el('span', { class: 'nota2' }, 'In segreto, mentre pensa chi è di turno. Non dà spicchi e non cambia i turni.'),
+            q >= 6 && el('span', { class: 'nota2 vale' }, 'Consigliato: siete in tanti.')))),
         !nDom && el('p', { class: 'male' }, 'Le domande non si sono caricate. Ricarica la pagina.'),
         el('button', { class: 'primo', disabled: q < 2 || !nDom, onclick: () => fai('avvia') },
           n < 2 ? 'Serve almeno un altro giocatore' : q < 2 ? 'Servono almeno due squadre' : 'Inizia la partita'),
@@ -1215,20 +1701,21 @@ const Gioco = (function () {
 
   // Movimento della pedina. L'arrivo e' garantito da un timer anche se il telefono sospende i disegni.
   const menoMoto = matchMedia('(prefers-reduced-motion:reduce)');
-  function sposta(e, x, y) {
+  function sposta(e, x, y, via = [], dura = 600) {
     const da = e.dove, metti = (a, b) => { e.qui = [a, b]; e.setAttribute('transform', `translate(${a.toFixed(2)} ${b.toFixed(2)})`); };
     if (da && da[0] === x && da[1] === y) return;
     e.dove = [x, y];
     cancelAnimationFrame(e.giro); clearTimeout(e.arrivo);
     if (!da || menoMoto.matches) { metti(x, y); return; }
-    const [x0, y0] = e.qui, t0 = performance.now();
+    const punti = [e.qui, ...via, [x, y]], tratti = punti.length - 1, t0 = performance.now();
     const passo = ora => {
-      const k = Math.max(0, Math.min(1, (ora - t0) / 600)), s = k * k * (3 - 2 * k);
-      metti(x0 + (x - x0) * s, y0 + (y - y0) * s);
+      const k = Math.max(0, Math.min(1, (ora - t0) / dura)), n = Math.min(tratti - 1, Math.floor(k * tratti)), u = k * tratti - n;
+      const s = u * u * (3 - 2 * u), [x0, y0] = punti[n], [x1, y1] = punti[n + 1];
+      metti(x0 + (x1 - x0) * s, y0 + (y1 - y0) * s);
       if (k < 1) e.giro = requestAnimationFrame(passo);
     };
     e.giro = requestAnimationFrame(passo);
-    e.arrivo = setTimeout(() => { cancelAnimationFrame(e.giro); metti(x, y); }, 750);
+    e.arrivo = setTimeout(() => { cancelAnimationFrame(e.giro); metti(x, y); }, dura + 60);
   }
 
   function aggiornaTabellone(tocca) {
@@ -1258,7 +1745,9 @@ const Gioco = (function () {
         let e = tab.ped[x.k];
         if (!e) { e = tab.ped[x.k] = svg('g', { class: 'pedina' }); tab.pedine.append(e); }
         if (e.dataset.f !== f) { e.dataset.f = f; e.replaceChildren(...(suo ? [svg('circle', { class: 'alone', r: r + 1.8, fill: '#fff' })] : []), ...pedina(x, gi, r).flat()); }
-        sposta(e, cx + u * Math.cos(t) + v * Math.sin(t), cy + u * Math.sin(t) - v * Math.cos(t));
+        const x1 = cx + u * Math.cos(t) + v * Math.sin(t), y1 = cy + u * Math.sin(t) - v * Math.cos(t);
+        if (inCammino() && giro.k === x.k) sposta(e, x1, y1, giro.strada.slice(1, -1).map(q => { const l = luogo(q); return [l.x, l.y]; }), Math.max(200, giro.dura - 100));
+        else sposta(e, x1, y1);
       });
     }
     const att = tab.ped[S.ped[S.turno].k]; if (att && tab.pedine.lastChild !== att) tab.pedine.append(att);
@@ -1272,14 +1761,17 @@ const Gioco = (function () {
   const pedAccesa = p => p.m.some(q => G.acceso(S, q));
 
   function gioco() {
-    if (apriSchermo('gioco', 'pannello', 'tab', 'mete', 'elenco', 'strumenti')) tab = null;
-    const p = S.ped[S.turno], mia = G.indicePed(S, io), tocca = G.attivo(S) === io, blocco = bloccato();
+    if (apriSchermo('gioco', 'pannello', 'segrete', 'tab', 'mete', 'elenco', 'strumenti')) tab = null;
+    const p = S.ped[S.turno], mia = G.indicePed(S, io), tocca = G.attivo(S) === io, blocco = bloccato(), via = inCammino();
     const persone = S.gioc.map(x => [x.p, x.n, x.on]);
-    zona('pannello', [S.passo, S.fase, blocco, sess.host, S.turno, S.ped.map(x => [x.k, x.m, x.t]), persone], () => pannello(p, mia, tocca, blocco));
+    zona('pannello', [S.passo, S.fase, blocco, sess.host, S.turno, S.ped.map(x => [x.k, x.m, x.t]), persone, via, S.altri && miaSegreta()], () => pannello(p, mia, tocca, blocco));
+    // sta in una zona sua: chi risponde in segreto non fa ridisegnare i tasti sotto il dito di chi e' di turno
+    zona('segrete', [S.altri && S.fase === 'domanda' && !via, S.risp, persone], () => S.altri && S.fase === 'domanda' && !via &&
+      el('p', { class: 'tenue piccolo' }, S.risp.length ? 'Hanno già risposto: ' + S.risp.map(nomeDi).join(', ') : 'Gli altri rispondono in segreto.'));
     if (!tab) zone.tab.e.append(creaTabellone());
     // durante la domanda il tabellone lascia il posto, cosi' le risposte stanno tutte nello schermo
-    zone.tab.e.classList.toggle('nascosto', S.fase === 'domanda' || S.fase === 'esito');
-    aggiornaTabellone(tocca);
+    zone.tab.e.classList.toggle('nascosto', (S.fase === 'domanda' || S.fase === 'esito') && !via);
+    aggiornaTabellone(tocca && !via);
     zona('mete', [S.passo, S.fase, tocca, blocco], () => S.fase === 'muovi' && tocca && el('div', { class: 'scelte' }, S.dest.map((a, k) => {
       const n = G.CASELLE[a], d = descrivi(a);
       return el('button', { disabled: blocco, onclick: () => fai('muovi', { a }) }, el('span', { class: 'numeretto' }, String(k + 1)),
@@ -1292,7 +1784,7 @@ const Gioco = (function () {
           S.squadre && el('span', { class: 'nota2' }, x.m.map((q, j) => [j ? ', ' : '', el(j === x.t ? 'strong' : 'span', { class: G.acceso(S, q) ? '' : 'stacco' }, nomeDi(q))]).flat())),
         el('span', { class: 'tenue piccolo' }, `${x.sp.length}/${G.soglia(S)}`)))));
     strumenti(p, mia);
-    battiTempo();
+    battiTempo(); richiama();
   }
 
   function pannello(p, mia, tocca, blocco) {
@@ -1304,29 +1796,40 @@ const Gioco = (function () {
     const carta = (...x) => el('section', { class: 'carta stretta', 'aria-live': 'polite' }, x, salta);
     const testa = (sotto, ...altro) => el('div', { class: 'riga' }, torta(p, S.turno, 54),
       el('div', { class: 'cresci' }, el('h2', null, titolo), sotto && el('p', { class: 'tenue piccolo' }, sotto)), altro);
+    const dopo = !mioTurno && mia >= 0 && mia === G.succ(S) ? (S.squadre ? 'Siete i prossimi.' : 'Sei il prossimo.') : '';
+    if (inCammino()) {
+      const k = G.CASELLE[p.pos], n = giro.dado;
+      return el('section', { class: 'carta stretta', 'aria-live': 'polite' }, el('div', { class: 'riga' }, torta(p, S.turno, 54), el('div', { class: 'cresci' },
+        el('h2', null, tocca ? 'Ti sposti' : chi(p) + ' si sposta'), el('p', { class: 'tenue piccolo' }, (n === 1 ? 'Un passo' : n + ' passi') + ' verso ' +
+          (k.c ? catN(k.c) : k.t === 'T' ? '«Tira ancora»' : 'il centro') + '.')), dado(n)));
+    }
     if (S.fase === 'tira') {
       const perche = S.ri ? 'Si tira ancora. ' : G.pronto(S) ? 'Serve il tiro esatto per il centro. ' : '';
-      return carta(testa(perche + (tocca ? (compagni ? 'Giochi tu per la squadra.' : '') : (S.squadre ? nome + ' sta' : 'Sta') + ' per tirare il dado.')),
+      return carta(testa(perche + (tocca ? (compagni ? 'Giochi tu per la squadra.' : '') : (S.squadre ? nome + ' sta' : 'Sta') + ' per tirare il dado. ' + dopo)),
         tocca && el('button', { class: 'primo', disabled: blocco, onclick: () => fai('tira') }, 'Tira il dado'));
     }
-    if (S.fase === 'muovi') return carta(testa(tocca ? 'Tocca la casella dove andare.' : (S.squadre ? nome + ' sceglie' : 'Sceglie') + ' dove andare.', dado(S.dado, !blocco)));
+    if (S.fase === 'muovi') return carta(testa(tocca ? 'Tocca la casella dove andare.' : (S.squadre ? nome + ' sceglie' : 'Sceglie') + ' dove andare. ' + dopo, dado(S.dado, !blocco)));
     if (S.fase === 'categoria') {
       const fin = S.cat.fin, scelgo = fin ? !mioTurno : tocca;
       const sotto = fin
         ? (mioTurno ? 'Domanda finale: la categoria la scelgono gli avversari.' : `Domanda finale per ${S.squadre ? 'la ' + minuscola(p.n) : p.n}: scegliete voi la categoria. Vale il primo tocco.`)
-        : (tocca ? 'Sei al centro: scegli la categoria.' : (S.squadre ? nome + ' è' : 'È') + ' al centro e sceglie la categoria.');
+        : (tocca ? 'Sei al centro: scegli la categoria.' : (S.squadre ? nome + ' è' : 'È') + ' al centro e sceglie la categoria. ' + dopo);
       return carta(testa(sotto), scelgo && el('div', { class: 'categorie' }, G.RUOTA.map(c => el('button', { disabled: blocco, style: `background:${G.CAT[c].col};color:${G.CAT[c].t};border-color:${G.CAT[c].col}`,
         onclick: () => fai('categoria', { c }) }, G.CAT[c].n))), fin && sess.host && el('button', { disabled: blocco, onclick: () => fai('caso') }, 'Scegli a caso'));
     }
     const D = S.dom, E = S.esito, lett = 'ABCD';
+    const segreto = S.altri && !mioTurno && mia >= 0, sceltaMia = segreto ? miaSegreta() : null; // -1: data, ma non so piu' quale
+    const anchio = !segreto || E ? '' : sceltaMia === null ? '. Rispondi anche tu, in segreto' : '. Hai risposto';
     const sopra = el('div', { class: 'riga' }, el('div', { class: 'cresci' }, etichetta(D.c), D.fin && el('strong', null, ' Domanda finale'),
-      el('p', { class: 'tenue piccolo', style: 'margin-top:4px' }, tocca ? (compagni ? 'Consultatevi: rispondi tu' : 'Rispondi tu') : mioTurno ? `Consultatevi: risponde ${nome}` : 'Risponde ' + nome + (S.squadre ? ', ' + minuscola(p.n) : ''))),
+      el('p', { class: 'tenue piccolo', style: 'margin-top:4px' }, tocca ? (compagni ? 'Consultatevi: rispondi tu' : 'Rispondi tu') : mioTurno ? `Consultatevi: risponde ${nome}` : 'Risponde ' + nome + (S.squadre ? ', ' + minuscola(p.n) : '') + anchio + (dopo && !E ? '. ' + dopo : ''))),
       !E && el('span', { class: 'secondi', id: 'secondi' }, ''));
     const quesito = el('p', { class: 'domanda' }, D.q);
     if (!E) return carta(sopra, el('div', { class: 'barra' }, el('i', { id: 'barra' })), quesito,
       el('div', { class: 'opzioni' }, D.o.map((o, i) => tocca
         ? el('button', { class: 'opzione', disabled: blocco, onclick: () => fai('rispondi', { i }) }, el('span', { class: 'lettera' }, lett[i]), el('span', { class: 'cresci' }, o))
-        : el('div', { class: 'opzione' }, el('span', { class: 'lettera' }, lett[i]), el('span', { class: 'cresci' }, o)))));
+        : segreto && sceltaMia === null
+          ? el('button', { class: 'opzione', onclick: () => rispondiInSegreto(i) }, el('span', { class: 'lettera' }, lett[i]), el('span', { class: 'cresci' }, o))
+          : el('div', { class: 'opzione' + (i === sceltaMia ? ' mia' : '') }, el('span', { class: 'lettera' }, lett[i]), el('span', { class: 'cresci' }, o), i === sceltaMia && el('span', { class: 'verdetto' }, 'La tua')))));
     const prossimo = G.succ(S), tu = mioTurno && !S.squadre;
     const esito = E.ok ? 'Risposta giusta' : E.scelta === null ? 'Tempo scaduto' : 'Risposta sbagliata';
     let poi = '';
@@ -1340,11 +1843,13 @@ const Gioco = (function () {
     }
     const posso = mioTurno || sess.host || mia === prossimo;
     return carta(sopra, quesito, el('div', { class: 'opzioni' }, D.o.map((o, i) => {
-      const giusta = i === E.giusta, scelta = i === E.scelta;
-      return el('div', { class: 'opzione' + (giusta ? ' giusta' : scelta ? ' errata' : '') }, el('span', { class: 'lettera' }, lett[i]), el('span', { class: 'cresci' }, o),
+      const giusta = i === E.giusta, scelta = i === E.scelta, altri = E.altri.filter(x => x.i === i).map(x => x.p === io ? 'tu' : nomeDi(x.p));
+      return el('div', { class: 'opzione' + (giusta ? ' giusta' : scelta ? ' errata' : '') }, el('span', { class: 'lettera' }, lett[i]), el('span', { class: 'cresci' }, o, altri.length > 0 && el('span', { class: 'nota2' }, 'Anche ' + altri.join(', '))),
         (giusta || scelta) && el('span', { class: 'verdetto ' + (giusta ? 'buono' : 'male') }, giusta ? (scelta ? 'Scelta e giusta' : 'Giusta') : 'Scelta'));
     })), el('h2', { class: E.ok ? 'buono' : 'male' }, esito), el('p', null, poi),
-      posso && el('button', { class: 'primo', disabled: blocco, onclick: () => fai('avanti') }, S.vince !== null ? 'Vedi la classifica' : 'Avanti'));
+      el('div', { class: 'riga' }, mia >= 0 && el('button', { id: 'aspetta', onclick: () => manda('aspetta') }, 'Aspetta'),
+        posso && el('button', { class: 'primo', disabled: blocco, onclick: () => fai('avanti') }, S.vince !== null ? 'Vedi la classifica' : 'Avanti')),
+      el('p', { class: 'tenue piccolo', id: 'fra', 'aria-live': 'off' }, ''));
   }
 
   function strumenti(p, mia) {
@@ -1371,7 +1876,7 @@ const Gioco = (function () {
   }
 
   function fine() {
-    apriSchermo('fine', 'testa', 'elenco', 'comandi');
+    apriSchermo('fine', 'testa', 'elenco', 'fuori', 'comandi');
     const v = S.vince === null ? null : S.ped[S.vince], mia = G.indicePed(S, io);
     zona('testa', [S.passo], () => el('section', { class: 'carta', style: 'align-items:center;text-align:center' },
       v && torta(v, S.vince, 150), el('h1', null, !v ? 'Partita finita' : S.vince === mia ? (S.squadre ? 'Avete vinto' : 'Hai vinto') : 'Vince ' + (S.squadre ? 'la ' + minuscola(v.n) : v.n))));
@@ -1380,6 +1885,9 @@ const Gioco = (function () {
         el('span', { class: 'cresci' }, el('span', { class: 'nome' }, p.n), i === mia && (S.squadre ? ' (la tua)' : ' (tu)'),
           S.squadre && el('span', { class: 'nota2' }, p.m.map(nomeDi).join(', ')),
           el('span', { class: 'nota2' }, `${p.sp.length} spicchi, ${p.ok} giuste su ${p.tot}`)))))]);
+    const piu = S.altri ? Math.max(...S.gioc.map(x => x.ind)) : 0;
+    zona('fuori', [piu, S.gioc.map(x => [x.p, x.n, x.ind])], () => piu > 0 && el('section', { class: 'carta' }, el('h2', null, 'Fuori turno'),
+      el('p', null, `Ne ha indovinate di più: ${S.gioc.filter(x => x.ind === piu).map(x => x.n).join(', ')} (${piu}).`)));
     zona('comandi', [sess.host, G.quantePedine(S)], () => sess.host
       ? el('section', { class: 'carta' }, G.quantePedine(S) > 1 && el('button', { class: 'primo', onclick: () => fai('avvia') }, 'Nuova partita, stessi giocatori'),
         el('button', { onclick: () => fai('sala') }, 'Torna alla sala per cambiare giocatori o regole'), chiudiBottone())
@@ -1388,9 +1896,16 @@ const Gioco = (function () {
 
   /* ---------- tempo e avvisi ---------- */
   function battiTempo() {
+    if (S && S.fase === 'esito' && $('fra')) {      // sul posto, senza ridisegnare i tasti
+      const n = Math.max(0, Math.min(60, Math.ceil((S.scade - oraHost()) / 1000)));
+      $('fra').textContent = (S.asp ? 'Qualcuno ha chiesto di aspettare: si' : 'Si') + ' va avanti da soli fra ' + n + (n === 1 ? ' secondo.' : ' secondi.');
+      if ($('aspetta')) $('aspetta').style.visibility = S.asp ? 'hidden' : '';
+    }
     const s = $('secondi'); if (!s || !S || S.fase !== 'domanda') return;
-    const ora = Date.now() + (sess.host ? 0 : scarto || 0), resta = Math.max(0, Math.min(G.TEMPO, S.scade - ora));
-    s.textContent = String(Math.ceil(resta / 1000));
+    const resta = Math.max(0, Math.min(G.TEMPO, S.scade - oraHost())), sec = Math.ceil(resta / 1000);
+    if (sec !== ultimoTic) { ultimoTic = sec; if (sec > 0 && sec <= 5) suona('tic'); }
+    s.classList.toggle('ascolta', S.legge);
+    s.textContent = S.legge ? 'Ascolta' : String(sec);
     s.classList.toggle('male', resta < 8000);
     $('barra').style.transform = `scaleX(${resta / G.TEMPO})`;
     if (resta === 0) app.querySelectorAll('button.opzione').forEach(b => { b.disabled = true; });
@@ -1407,8 +1922,10 @@ const Gioco = (function () {
   }
 
   setInterval(() => {
+    cima();
     if (!sess || fermo) return;
-    battito(); sentinella(); avvisa(); battiTempo();
+    battito(); sentinella(); avvisa(); fineCammino(); battiTempo(); richiama();
+    if (segreta && S && S.fase === 'domanda') ridisegna();     // una risposta segreta persa si puo' rifare
     if ((attesa && !bloccato()) || entrataDa || !S) { if (attesa && !bloccato()) attesa = null; ridisegna(); }
   }, 300);
   setInterval(() => {
@@ -1416,12 +1933,13 @@ const Gioco = (function () {
     if (sess.host) { pubblica(); eco(); } else if (S && G.indice(S, io) >= 0) voce({ t: 'ping' });
   }, 5000);
 
-  pulisciVecchie();
+  pulisciVecchie(); cima();
   const par = new URLSearchParams(location.search), g = par.get('g') || '';
   if (/^[A-Za-z0-9]{8,20}$/.test(g)) {
     idPartita(g);
     const rec = LS.json(kH(g));
-    if (rec && rec.S && rec.S.v === 2 && rec.host === io) apriComeHost(rec);
+    if (rec && rec.S && rec.S.v === 3 && rec.host === io) apriComeHost(rec);
+    else if (rec && rec.S && rec.S.v !== 3) messaggio('vecchia', 'Partita di una versione precedente', 'Il gioco è stato aggiornato e questa partita non si può riprendere.', vaiHome('Crea una nuova partita', 'primo'));
     else {
       sess = { g, b: par.get('b') === '1' ? 1 : 0, host: false };
       ridisegna(); collegati();
