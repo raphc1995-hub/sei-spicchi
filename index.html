@@ -1068,9 +1068,10 @@ const Gioco = (function () {
   // I totali partono da soli a fine partita e all'apertura della pagina: numeri per categoria e un codice a caso, nessun nome.
   // Restano fermi sul broker HiveMQ (l'altro non conserva) finche' il raccoglitore su GitHub li copia nel ramo «dati».
   // Sono totali, non differenze: se un invio si perde, il successivo rimedia.
-  function inviaConti() {
+  async function inviaConti() {
     const testo = LS.get('ss.conti'), inv = LS.json('ss.contiInv') || {};
-    if (!testo || !window.mqtt || (inv.testo === testo && Date.now() - inv.t < 20 * 3600e3)) return;
+    if (!testo || (inv.testo === testo && Date.now() - inv.t < 20 * 3600e3)) return;
+    try { await carica('mqtt'); } catch { return; }
     let id = LS.get('ss.contiId'); if (!id) LS.set('ss.contiId', id = casuale(12));
     try {
       const c = mqtt.connect(BROKER[1], opzioni({ reconnectPeriod: 0 })), basta = () => { try { c.end(true); } catch { } }, tempo = setTimeout(basta, 15000);
