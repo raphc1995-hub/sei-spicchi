@@ -839,7 +839,7 @@ const Gioco = (function () {
     ultimaSentita = k;
     sentite = Object.assign(leggiSentite(), sentite, { [k]: Date.now() });
     const tutte = Object.entries(sentite);
-    if (tutte.length > 3000) sentite = Object.fromEntries(tutte.sort((a, b) => b[1] - a[1]).slice(0, 2500));
+    if (tutte.length > 8000) sentite = Object.fromEntries(tutte.sort((a, b) => b[1] - a[1]).slice(0, 6000));
     LS.set('ss.sentite', JSON.stringify(sentite));
   }
   function casuale(lungh) {
