@@ -89,7 +89,7 @@ select.stretto{min-height:44px;padding:4px 6px;max-width:104px}
 .in-gioco #app{max-width:none}
 .in-gioco #app>*{width:100%;max-width:496px;margin-left:auto;margin-right:auto}
 .in-gioco #app>#z-tab{width:min(100% + 24px,(var(--alto) - 100px)*.909);max-width:none;margin-left:50%;transform:translateX(-50%)}
-.in-gioco .riposa{display:none}
+.in-gioco .riposa,.in-gioco #z-vista.riposa{display:none}
 @media (min-aspect-ratio:1/1) and (min-width:640px){
   .in-gioco{--lato:min(var(--alto)*.909,100vw - 330px);--sin:env(safe-area-inset-left,0px)}
   .in-gioco #app,.in-gioco #cima,.in-gioco #avviso{margin-left:calc(var(--lato) + var(--sin))}
@@ -122,7 +122,16 @@ select.stretto{min-height:44px;padding:4px 6px;max-width:104px}
 .categorie button{line-height:1.2;padding:8px}
 .categorie button.votata{outline:4px solid #fff;outline-offset:-1px}
 .carta.stretta{padding:12px 14px}
-.carta.stretta .riga h2{font-size:20px}
+.carta.stretta .riga h2{font-size:22px;line-height:1.15}
+.carta.stretta.mia-ora{border:4px solid var(--ped);padding:10px}
+.carta.stretta.mia-ora .riga h2{font-size:28px}
+.guida{font-size:17px;line-height:1.3}
+.fascia{display:flex;align-items:center;gap:10px;margin:-12px -14px 0;padding:8px 14px;border-radius:16px 16px 0 0;font-size:18px;font-weight:800}
+.icona{flex:none;vertical-align:-.22em}
+.etich .icona{margin-right:6px}
+.categorie button .icona{margin-right:8px}
+.marchio{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
+.marchio h1{font-size:40px;margin:0}
 .etich{display:inline-block;border-radius:8px;padding:4px 10px;color:var(--scuro);font-weight:750;font-size:15px}
 .domanda{font-size:21px;line-height:1.3;font-weight:650}
 .opzioni{display:flex;flex-direction:column;gap:8px}
@@ -131,7 +140,8 @@ div.opzione{border:2px solid var(--bordo);background:var(--carta2);border-radius
   display:flex;align-items:center;gap:10px}
 .lettera{flex:none;width:28px;height:28px;border-radius:8px;background:var(--fondo);color:var(--testo);
   display:inline-flex;align-items:center;justify-content:center;font-size:15px;font-weight:800}
-.opzione.giusta{border-color:var(--ok);background:#143d2a}
+.opzione.giusta{border-color:var(--ok);background:#143d2a;animation:colpo .3s ease-out}
+@keyframes colpo{50%{transform:scale(1.04)}}
 .opzione.errata{border-color:var(--no);background:#472026}
 .verdetto{font-size:14px;font-weight:750;flex:none}
 .barra{height:10px;border-radius:5px;background:var(--carta2);overflow:hidden}
@@ -1070,7 +1080,7 @@ const Gioco = (function () {
   // Sono totali, non differenze: se un invio si perde, il successivo rimedia.
   async function inviaConti() {
     const testo = LS.get('ss.conti'), inv = LS.json('ss.contiInv') || {};
-    if (!testo || (inv.testo === testo && Date.now() - inv.t < 20 * 3600e3)) return;
+    if (!testo || !location.hostname.endsWith('github.io') || (inv.testo === testo && Date.now() - inv.t < 20 * 3600e3)) return;
     try { await carica('mqtt'); } catch { return; }
     let id = LS.get('ss.contiId'); if (!id) LS.set('ss.contiId', id = casuale(12));
     try {
@@ -1719,7 +1729,23 @@ const Gioco = (function () {
 
   /* ---------- pezzi di interfaccia ---------- */
   const catN = c => G.CAT[c] ? G.CAT[c].n : '';
-  const etichetta = c => el('span', { class: 'etich', style: `background:${G.CAT[c].col};color:${G.CAT[c].t}` }, G.CAT[c].n);
+  // Disegni pieni delle categorie, in un quadrato 24x24 col centro in 0,0: le emoji cambiano da telefono a telefono.
+  function segni(c) {
+    const linea = (d, w) => svg('path', { d, fill: 'none', stroke: 'currentColor', 'stroke-width': w || 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }), pieno = d => svg('path', { d, fill: 'currentColor', 'fill-rule': 'evenodd' });
+    return {
+      geo: () => [linea('M-10 0a10 10 0 1 0 20 0a10 10 0 1 0 -20 0M-10 0H10M0 -10V10M0 -10C-6 -5 -6 5 0 10M0 -10C6 -5 6 5 0 10')],
+      sto: () => [linea('M-7.5 -10.5H7.5M-7.5 10.5H7.5', 3), pieno('M-6 -9H6C6 -4 2 -2 1 0C2 2 6 4 6 9H-6C-6 4 -2 2 -1 0C-2 -2 -6 -4 -6 -9Z')],
+      spe: () => [pieno('M-10.5 -1.5H10.5V8.5A2 2 0 0 1 8.5 10.5H-8.5A2 2 0 0 1 -10.5 8.5Z'), pieno('M-11 -6.5L-7 -7.6L-4.5 -4.2L-10.2 -2.7ZM-4.6 -8.2L-.6 -9.3L1.9 -5.9L-2.1 -4.8ZM1.8 -9.9L8.8 -11.8L9.9 -8L4.3 -6.5Z')],
+      sci: () => [linea('M-4 -10.5H4', 3), pieno('M-3.4 -9.5H3.4V-3.5L9.6 7.2A2.3 2.3 0 0 1 7.6 10.8H-7.6A2.3 2.3 0 0 1 -9.6 7.2L-3.4 -3.5ZM-.9 -8V-2.8L-3.2 1.2H3.2L.9 -2.8V-8Z')],
+      spo: () => [linea('M-10 0a10 10 0 1 0 20 0a10 10 0 1 0 -20 0M0 -4.5V-9.5M4.3 -1.4L9 -3M2.7 3.7L5.8 8M-2.7 3.7L-5.8 8M-4.3 -1.4L-9 -3'), pieno('M0 -5L4.8 -1.5L2.9 4.1H-2.9L-4.8 -1.5Z')],
+      art: () => [pieno('M-1 -6.5C-4 -9 -8 -9.2 -11 -8.2V7.8C-8 6.8 -4 7 -1 9.5ZM1 -6.5C4 -9 8 -9.2 11 -8.2V7.8C8 6.8 4 7 1 9.5Z')]
+    }[c]();
+  }
+  const icona = (c, lato) => svg('svg', { class: 'icona', width: lato, height: lato, viewBox: '-12 -12 24 24', 'aria-hidden': 'true' }, segni(c));
+  const marchio = () => el('div', { class: 'marchio' }, svg('svg', { width: 116, height: 116, viewBox: '-50 -50 100 100', 'aria-hidden': 'true' },
+    svg('circle', { r: 48, fill: '#f4f5f9' }), G.RUOTA.map((c, j) => { const [x, y] = punto(28, j * 60);
+      return [svg('path', { d: spicchio(45, j), fill: G.CAT[c].col, stroke: '#10121a', 'stroke-width': 1.6 }), svg('g', { style: 'color:' + G.CAT[c].t, transform: `translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(.72)` }, segni(c))]; })), el('h1', null, 'Spicchiamma'));
+  const etichetta = c => el('span', { class: 'etich', style: `background:${G.CAT[c].col};color:${G.CAT[c].t}` }, icona(c, 18), G.CAT[c].n);
   // Sulle pedine sta l'iniziale del nome (i numeri sono solo delle caselle). Iniziali uguali: due lettere, le prime che distinguono.
   function sigle(lista) {
     const nomi = lista.map(x => Array.from(x.n.replace(/^Squadra /, '').replace(/[^\p{L}\p{N}]/gu, '') || x.n.trim() || '?')), esito = [];
@@ -1810,7 +1836,7 @@ const Gioco = (function () {
         el('label', null, 'Il tuo nome', nome),
         el('fieldset', null, el('legend', null, 'Il tuo colore'), el('div', { class: 'colori', role: 'radiogroup' }, modulo.colori)),
         modulo.bott, annulla && el('button', { type: 'button', onclick: annulla }, 'Annulla'));
-      app.append(el('h1', null, 'Spicchiamma'), ...(sopra || []), form);
+      app.append(marchio(), ...(sopra || []), form);
     }
     aggiornaColori();
   }
@@ -1871,9 +1897,9 @@ const Gioco = (function () {
 
   function home() {
     const u = LS.json('ss.ultima');
-    const sopra = [el('p', { class: 'tenue' }, 'Il quiz a spicchi da giocare a tavola, ognuno dal suo telefono. Da 2 a 10 giocatori.')];
+    const sopra = [el('p', { class: 'guida', style: 'text-align:center' }, 'Il quiz da tavola, ognuno dal suo telefono. Da 2 a 10 giocatori.')];
     if (u && u.g && ((LS.json(kH(u.g)) || {}).S || {}).v === 3) sopra.push(el('a', { class: 'bottone', href: base() + '?g=' + u.g + '&b=' + u.b }, 'Riprendi l\'ultima partita'));
-    schermoModulo('home', 'Crea una partita', 'Tu ospiti: tieni questa pagina aperta per tutta la partita. Gli altri entrano con un link. Ospiti chi ha più batteria e non aspetta telefonate.', 'Crea la partita', creaPartita, sopra);
+    schermoModulo('home', 'Crea una partita', 'Tu ospiti: tieni la pagina aperta fino alla fine. Gli altri entrano con un link.', 'Crea la partita', creaPartita, sopra);
   }
 
   async function copia() {
@@ -2009,7 +2035,7 @@ const Gioco = (function () {
     const celle = G.CASELLE.map((k, i) => svg('path', { class: 'cella', d: sagoma(i), fill: k.c ? G.CAT[k.c].col : k.t === 'T' ? '#e6e9f2' : '#f4f5f9' }));
     const scritte = G.CASELLE.map((k, i) => {
       const { x, y } = luogo(i);
-      if (k.t === 'S') return svg('text', { class: 'sigla', x: x.toFixed(1), y: (y + 4).toFixed(1), fill: G.CAT[k.c].t }, G.CAT[k.c].a);
+      if (k.t === 'S') return svg('g', { class: 'sigla', style: 'color:' + G.CAT[k.c].t, transform: `translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(.92)` }, segni(k.c));
       if (k.t === 'T') return svg('g', { class: 'dadino', transform: `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${luogo(i).ang.toFixed(1)})` },
         svg('rect', { x: -6.5, y: -6.5, width: 13, height: 13, rx: 3, fill: '#10121a' }),
         [[-3, -3], [3, 3], [0, 0]].map(([cx, cy]) => svg('circle', { cx, cy, r: 1.4, fill: '#fff' })));
@@ -2217,11 +2243,11 @@ const Gioco = (function () {
     const ordine = JSON.stringify([S.ped.map(x => x.pos), tab.ostacoli]);
     if (tab.ordine !== ordine) { tab.ordine = ordine; tab.posti = disponi(S.ped.map(x => { const l = luogo(x.pos); return [l.x, l.y]; }), r, tab.ostacoli); }
     S.ped.forEach((x, i) => {
-      const { x: cx, y: cy } = luogo(x.pos), suo = i === S.turno, f = [x.c, i, r, suo].join('|'), v = [cx, cy, ...tab.posti[i]];
+      const { x: cx, y: cy } = luogo(x.pos), suo = i === S.turno, rp = suo || S.ped.length < 5 ? r : r * .76, f = [x.c, i, rp, suo].join('|'), v = [cx, cy, ...tab.posti[i]];
       let e = tab.ped[x.k];
       if (!e) { e = tab.ped[x.k] = svg('g', { class: 'pedina' }); tab.pedine.append(e); }
       if (e.dataset.f !== f) {
-        e.dataset.f = f; e.r = r; e.testa = null; e.classList.toggle('suo', suo); e.replaceChildren(segnaposto(x, i, r, suo));
+        e.dataset.f = f; e.r = rp; e.testa = null; e.classList.toggle('suo', suo); e.replaceChildren(segnaposto(x, i, rp, suo)); // fuori turno piu' piccole: i posti restano calcolati sul raggio pieno
         if (e.qui) metti(e, e.qui);
       }
       if (via && giro.k === x.k) sposta(e, v, giro.strada.slice(1, -1).map(q => { const l = luogo(q); return [l.x, l.y, 0, -r * GAMBA]; }), Math.max(200, giro.dura - 100), disegnaScia);
@@ -2249,7 +2275,7 @@ const Gioco = (function () {
     zona('pannello', [S.passo, S.fase, S.pausa, blocco, sess.host, S.turno, S.ped.map(x => [x.k, x.m, x.t]), persone, via, S.altri && miaSegreta(), mioVoto()], () => pannello(p, mia, tocca, blocco));
     // sta in una zona sua: chi risponde in segreto non fa ridisegnare i tasti sotto il dito di chi e' di turno
     zona('segrete', [siVota() && !S.pausa && !via, S.altri && !S.pausa && S.fase === 'domanda' && !via, S.risp, persone], () => siVota() && !S.pausa && !via ? el('p', { class: 'tenue piccolo' }, S.risp.length ? 'Hanno già votato: ' + S.risp.map(nomeDi).join(', ') : 'Nessuno ha ancora votato.') : S.altri && !S.pausa && S.fase === 'domanda' && !via &&
-      el('p', { class: 'tenue piccolo' }, S.risp.length ? 'Hanno già risposto: ' + S.risp.map(nomeDi).join(', ') : 'Gli altri rispondono in segreto.'));
+      el('p', { class: 'tenue piccolo' }, S.risp.length ? 'Hanno già risposto: ' + S.risp.map(nomeDi).join(', ') : ''));
     if (!tab) zone.tab.e.append(creaTabellone());
     // durante la domanda, sul telefono in verticale, il tabellone lascia il posto alle risposte; dove c'e' spazio di fianco resta
     for (const z of [zone.tab.e, zone.vista.e]) z.classList.toggle('riposa', (S.fase === 'domanda' || S.fase === 'esito') && !via && !S.pausa);
@@ -2279,9 +2305,10 @@ const Gioco = (function () {
       sess.host && el('button', { class: 'primo', onclick: alternaPausa }, 'Riprendi'));
     const salta = sess.host && !pedAccesa(p) && S.fase !== 'esito' &&
       el('button', { onclick: () => fai('salta') }, `${S.squadre ? p.n + ': tutti scollegati' : p.n + ' è scollegato'}, salta il turno`);
-    const carta = (...x) => el('section', { class: 'carta stretta', 'aria-live': 'polite' }, x, salta);
+    const mioOra = tocca && (S.fase === 'tira' || S.fase === 'muovi' || S.fase === 'categoria' && !S.cat.fin);
+    const carta = (...x) => el('section', { class: 'carta stretta' + (mioOra ? ' mia-ora' : ''), style: mioOra ? '--ped:' + G.COLORI[p.c][1] : null, 'aria-live': 'polite' }, x, salta);
     const testa = (sotto, ...altro) => el('div', { class: 'riga' }, torta(p, S.turno, 54),
-      el('div', { class: 'cresci' }, el('h2', null, titolo), sotto && el('p', { class: 'tenue piccolo' }, sotto)), altro);
+      el('div', { class: 'cresci' }, el('h2', null, titolo), sotto && el('p', { class: 'guida' }, sotto)), altro);
     const dopo = !mioTurno && mia >= 0 && mia === G.succ(S) ? (S.squadre ? 'Siete i prossimi.' : 'Sei il prossimo.') : '';
     if (inCammino()) {
       const k = G.CASELLE[p.pos], n = giro.dado;
@@ -2306,21 +2333,24 @@ const Gioco = (function () {
         return carta(testa(sotto, el('span', { class: 'secondi', id: 'secvoto' }, '')), el('div', { class: 'barra' }, el('i', { id: 'barravoto' })), bis && el('p', null, el('strong', null, 'Parità: spareggio. '), S.cat.opz.map(c => catN(c) + (prima[c] ? ' ' + voti(prima[c]) : '')).join(', ') + '.' +
             (esclusi.length ? ' Fuori: ' + esclusi.map(c => catN(c) + ' ' + voti(prima[c])).join(', ') + '.' : '')),
           posso && el('div', { class: 'categorie' }, G.RUOTA.filter(c => S.cat.opz.includes(c)).map(c => el('button', colore(c, { class: c === voto ? 'votata' : '', 'aria-pressed': String(c === voto), onclick: () => vota(c) }),
-            c === voto ? '✓ ' + G.CAT[c].n : G.CAT[c].n))),
+            icona(c, 24), c === voto ? '✓ ' + G.CAT[c].n : G.CAT[c].n))),
           !solo && el('p', { class: 'tenue piccolo' }, voto !== null && posso ? 'Hai votato: puoi cambiare finché votano gli altri.' : bis ? 'Se finisce ancora pari decide la sorte.' : 'Vince la più votata. In parità: spareggio o sorteggio.'),
           !solo && el('p', { class: 'piccolo' }, mioTurno ? 'Hanno 30 secondi: chi non vota in tempo perde il voto.' : 'Chi non vota in tempo perde il voto.'),
           solo && el('p', { class: 'piccolo' }, 'Allo scadere del tempo la categoria si estrae a sorte.'));
       }
       const scelgo = tocca, sotto = (tocca ? 'Sei al centro: scegli la categoria.' : (S.squadre ? nome + ' è' : 'È') + ' al centro e sceglie la categoria. ' + dopo);
-      return carta(testa(sotto), scelgo && el('div', { class: 'categorie' }, G.RUOTA.map(c => el('button', colore(c, { disabled: blocco, onclick: () => fai('categoria', { c }) }), G.CAT[c].n))));
+      return carta(testa(sotto), scelgo && el('div', { class: 'categorie' }, G.RUOTA.map(c => el('button', colore(c, { disabled: blocco, onclick: () => fai('categoria', { c }) }), icona(c, 24), G.CAT[c].n))));
     }
     const D = S.dom, E = S.esito, lett = 'ABCD';
     const segreto = S.altri && !mioTurno && mia >= 0, sceltaMia = segreto ? miaSegreta() : null; // -1: data, ma non so piu' quale
-    const anchio = !segreto || E ? '' : sceltaMia === null ? '. Rispondi anche tu, in segreto' : '. Hai risposto: puoi cambiare finché c\'è tempo';
-    const sopra = el('div', { class: 'riga' }, el('div', { class: 'cresci' }, etichetta(D.c), D.fin && el('strong', null, ' Domanda finale'),
-      D.voto && !E && el('p', { class: 'tenue piccolo', style: 'margin-top:4px' }, !D.voto.n ? 'Nessun voto: categoria estratta a sorte' : D.voto.sorte ? 'Parità nei voti: categoria estratta a sorte' : D.voto.tot > 1 ? `Categoria votata da ${D.voto.n} su ${D.voto.tot}` : 'Categoria scelta dall\'avversario'),
-      el('p', { class: 'tenue piccolo', style: 'margin-top:4px' }, tocca ? (compagni ? 'Consultatevi: rispondi tu' : 'Rispondi tu') : mioTurno ? `Consultatevi: risponde ${nome}` : 'Risponde ' + nome + (S.squadre ? ', ' + minuscola(p.n) : '') + anchio + (dopo && !E ? '. ' + dopo : ''))),
-      !E && el('span', { class: 'secondi', id: 'secondi' }, ''));
+    const anchio = !segreto || E ? '' : sceltaMia === null ? 'Rispondi anche tu, in segreto.' : 'Hai risposto: puoi cambiare finché c\'è tempo.';
+    // a tavola la prima cosa da sapere e' chi risponde: pedina e nome in grande; il colore della categoria sta solo nella fascia
+    const chiRisponde = E ? (tocca ? 'Hai risposto tu' : 'Ha risposto ' + nome) : tocca ? 'Rispondi tu' : 'Risponde ' + nome;
+    const sotto = [S.squadre && !mioTurno && p.n + '.', compagni && mioTurno && !E && 'Consultatevi.', anchio, !E && dopo].filter(Boolean).join(' ');
+    const sopra = [el('div', { class: 'fascia', style: `background:${G.CAT[D.c].col};color:${G.CAT[D.c].t}` }, icona(D.c, 26), el('span', { class: 'cresci' }, G.CAT[D.c].n), D.fin && el('span', null, 'Finale')),
+      el('div', { class: 'riga' }, torta(p, S.turno, 48), el('div', { class: 'cresci' }, el('h2', null, chiRisponde), sotto && el('p', { class: 'guida' }, sotto),
+        D.voto && !E && el('p', { class: 'tenue piccolo' }, !D.voto.n ? 'Nessun voto: categoria estratta a sorte' : D.voto.sorte ? 'Parità nei voti: categoria estratta a sorte' : D.voto.tot > 1 ? `Categoria votata da ${D.voto.n} su ${D.voto.tot}` : 'Categoria scelta dall\'avversario')),
+        !E && el('span', { class: 'secondi', id: 'secondi' }, ''))];
     const quesito = el('p', { class: 'domanda' }, D.q);
     if (!E) return carta(sopra, el('div', { class: 'barra' }, el('i', { id: 'barra' })), quesito,
       el('div', { class: 'opzioni' }, D.o.map((o, i) => tocca
@@ -2347,7 +2377,7 @@ const Gioco = (function () {
     })), el('h2', { class: E.ok ? 'buono' : 'male' }, esito), el('p', null, poi),
       el('div', { class: 'riga' }, mia >= 0 && el('button', { id: 'aspetta', onclick: () => manda('aspetta') }, 'Aspetta'),
         posso && el('button', { class: 'primo', disabled: blocco, onclick: () => fai('avanti') }, S.vince !== null ? 'Vedi la classifica' : 'Avanti')),
-      el('p', { class: 'tenue piccolo', id: 'fra', 'aria-live': 'off' }, ''));
+      el('p', { class: 'guida', id: 'fra', 'aria-live': 'off' }, ''));
   }
 
   function strumenti(p, mia) {
