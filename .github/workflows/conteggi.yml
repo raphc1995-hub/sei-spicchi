@@ -1,0 +1,28 @@
+name: Conteggi delle partite
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: conteggi
+jobs:
+  raccogli:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: dati
+          path: dati
+      - run: npm install --no-save --no-package-lock --ignore-scripts mqtt@5.10.1
+      - run: node .github/raccogli.mjs dati
+      - run: |
+          cd dati
+          git add -A
+          git diff --cached --quiet && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Conteggi aggiornati'
+          git push

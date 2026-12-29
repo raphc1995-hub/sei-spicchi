@@ -1065,17 +1065,23 @@ const Gioco = (function () {
     } else return;
     LS.set('ss.conti', JSON.stringify(c));
   }
-  function statistiche() {
-    const c = LS.json('ss.conti'); if (!c) return null;
-    const pc = (a, b) => b ? Math.round(100 * a / b) + '%' : '–', righe = G.CHIAVI.filter(k => c[k]).map(k => {
-      const x = c[k], somma = i => Object.values(x.l).reduce((s, v) => s + v[i], 0), v = l => x.l[l] || [0, 0];
-      return { k, scelta: pc(x.sc, x.off), quota: x.off ? x.sc / x.off : 0, giuste: pc(somma(0), somma(1)), fatte: somma(1), livelli: [1, 2, 3].map(l => pc(v(l)[0], v(l)[1])) };
-    }).sort((a, b) => b.quota - a.quota);
-    const testo = righe.map(x => `${catN(x.k)}: scelta ${x.scelta} quando si poteva, giuste ${x.giuste} su ${x.fatte} (facili ${x.livelli[0]}, medie ${x.livelli[1]}, difficili ${x.livelli[2]})`).join('\n');
-    return el('details', null, el('summary', null, 'Statistiche delle partite ospitate qui'),
-      el('ul', { class: 'elenco' }, righe.map(x => el('li', { style: 'flex-direction:column;align-items:flex-start;gap:4px' }, etichetta(x.k), el('span', { class: 'nota2' }, `Scelta ${x.scelta} delle volte in cui si poteva. Giuste ${x.giuste} su ${x.fatte}: facili ${x.livelli[0]}, medie ${x.livelli[1]}, difficili ${x.livelli[2]}.`)))),
-      el('button', { onclick: async () => { try { await navigator.clipboard.writeText(testo); nota('Copiate: incollale dove vuoi'); } catch { nota('Non riesco a copiare da questo telefono'); } } }, 'Copia le statistiche'));
+  // I totali partono da soli a fine partita e all'apertura della pagina: numeri per categoria e un codice a caso, nessun nome.
+  // Restano fermi sul broker HiveMQ (l'altro non conserva) finche' il raccoglitore su GitHub li copia nel ramo «dati».
+  // Sono totali, non differenze: se un invio si perde, il successivo rimedia.
+  function inviaConti() {
+    const testo = LS.get('ss.conti'), inv = LS.json('ss.contiInv') || {};
+    if (!testo || !window.mqtt || (inv.testo === testo && Date.now() - inv.t < 20 * 3600e3)) return;
+    let id = LS.get('ss.contiId'); if (!id) LS.set('ss.contiId', id = casuale(12));
+    try {
+      const c = mqtt.connect(BROKER[1], opzioni({ reconnectPeriod: 0 })), basta = () => { try { c.end(true); } catch { } }, tempo = setTimeout(basta, 15000);
+      c.on('error', () => { });
+      c.on('connect', () => c.publish('seispicchi/v3/conti/' + id, JSON.stringify({ v: 1, c: JSON.parse(testo) }), { qos: 1, retain: true }, e => {
+        if (!e) LS.set('ss.contiInv', JSON.stringify({ testo, t: Date.now() }));
+        clearTimeout(tempo); basta();
+      }));
+    } catch { }
   }
+  setTimeout(inviaConti, 5000);
   function salvaEPubblica() {
     if (!ancoraMio()) return;
     const prima = S;
@@ -1088,7 +1094,7 @@ const Gioco = (function () {
       LS.set(kV(sess.g), String(H.vivo));
     }
     S = JSON.parse(JSON.stringify(H.S));
-    try { conta(prima); } catch { }                // i conteggi non devono mai fermare il gioco
+    try { conta(prima); if (S.fase === 'fine' && prima && prima.fase !== 'fine') inviaConti(); } catch { } // i conteggi non devono mai fermare il gioco
     pubblica(); segnala(prima); ridisegna();
   }
   let vivoSalvato = 0;
@@ -1640,7 +1646,8 @@ const Gioco = (function () {
       el('p', { class: 'tenue piccolo' }, 'Le domande sono lette da una voce registrata, uguale su ogni telefono. La voce scelta qui sotto serve solo se la registrazione non si carica.'), boxVoce,
       interruttore('opz', 'Legge anche le quattro risposte', 'Solo con la voce del telefono: le registrazioni leggono la domanda.'),
       el('button', { onclick: () => { sbloccaAudio(); suona('giusto'); if (vuoleVoce() && !(S && S.fase === 'domanda')) setTimeout(() => leggi((window.DOMANDE && window.DOMANDE[0] || {}).q || 'Questa è la voce che legge le domande.', []), 500); } }, 'Prova'),
-      el('p', { class: 'tenue piccolo' }, 'Se non senti niente alza il volume del telefono; su iPhone controlla anche il tasto silenzioso.'), ...[statistiche()].filter(Boolean),
+      el('p', { class: 'tenue piccolo' }, 'Se non senti niente alza il volume del telefono; su iPhone controlla anche il tasto silenzioso.'),
+      el('p', { class: 'tenue piccolo' }, 'Per migliorare le domande, il telefono di chi ospita invia in forma anonima quali categorie si scelgono e quante risposte sono giuste. Nessun nome.'),
       el('button', { class: 'primo', onclick: chiudi }, 'Chiudi')));
     fuori.classList.remove('nascosto'); document.addEventListener('keydown', esc); testa.focus();
   }
