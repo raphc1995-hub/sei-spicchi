@@ -802,7 +802,7 @@ const Gioco = (function () {
       (b.i === S.vince) - (a.i === S.vince) || b.g.sp.length - a.g.sp.length || b.g.ok - a.g.ok || a.i - b.i);
   }
 
-  return { CAT, CHIAVI, COLORI, SQUADRE, RUOTA, CASELLE, VICINI, N, CENTRO, MAXG, MAXNOME, TEMPO, LETTURA, impronta, pulisciNome, chiave, valide, GRADI, percorso, cammino, soglia,
+  return { CAT, CHIAVI, COLORI, SQUADRE, RUOTA, CASELLE, VICINI, N, CENTRO, MAXG, MAXNOME, TEMPO, LETTURA, VOTO, impronta, pulisciNome, chiave, valide, GRADI, percorso, cammino, soglia,
     pronto, indice, indicePed, attivo, acceso, succ, quantePedine, spicchioInPalio, destinazioni, statoValido, durata, crea, azione, sostituisci, batti, classifica };
 })();
 </script>
@@ -1050,6 +1050,32 @@ const Gioco = (function () {
     if (!fermo) { fermo = true; chiudiRete(); ridisegna(); }
     return false;
   }
+  // Conteggi per capire quali categorie si scelgono e quali domande sono troppo facili. Restano su questo telefono.
+  // sc = scelta, off = volte in cui si poteva scegliere (solo se c'erano almeno due categorie), l = livello: [giuste, fatte].
+  function conta(prima) {
+    if (!prima || S.passo <= prima.passo || !prima.ped.length || !S.ped.length) return;
+    const c = LS.json('ss.conti') || {}, di = k => c[k] = c[k] || { sc: 0, off: 0, l: {} };
+    const segna = (offerte, scelta) => { if (offerte.length > 1) { offerte.forEach(k => di(k).off++); if (scelta) di(scelta).sc++; } };
+    const p = prima.ped[prima.turno], ora = S.ped.find(x => x.k === p.k);
+    if (prima.fase === 'muovi' && prima.dest && ora && prima.dest.includes(ora.pos)) segna([...new Set(prima.dest.map(x => G.CASELLE[x].c).filter(Boolean))], G.CASELLE[ora.pos].c);
+    else if (prima.fase === 'categoria' && !prima.cat.fin && S.fase === 'domanda') segna(G.CHIAVI, S.dom.c);
+    else if (prima.fase === 'domanda' && S.fase === 'esito') {
+      const d = (window.DOMANDE || []).find(x => x.c === S.dom.c && x.q === S.dom.q), l = di(S.dom.c).l, v = l[d ? d.d : 2] = l[d ? d.d : 2] || [0, 0];
+      v[1]++; if (S.esito.ok) v[0]++;
+    } else return;
+    LS.set('ss.conti', JSON.stringify(c));
+  }
+  function statistiche() {
+    const c = LS.json('ss.conti'); if (!c) return null;
+    const pc = (a, b) => b ? Math.round(100 * a / b) + '%' : '–', righe = G.CHIAVI.filter(k => c[k]).map(k => {
+      const x = c[k], somma = i => Object.values(x.l).reduce((s, v) => s + v[i], 0), v = l => x.l[l] || [0, 0];
+      return { k, scelta: pc(x.sc, x.off), quota: x.off ? x.sc / x.off : 0, giuste: pc(somma(0), somma(1)), fatte: somma(1), livelli: [1, 2, 3].map(l => pc(v(l)[0], v(l)[1])) };
+    }).sort((a, b) => b.quota - a.quota);
+    const testo = righe.map(x => `${catN(x.k)}: scelta ${x.scelta} quando si poteva, giuste ${x.giuste} su ${x.fatte} (facili ${x.livelli[0]}, medie ${x.livelli[1]}, difficili ${x.livelli[2]})`).join('\n');
+    return el('details', null, el('summary', null, 'Statistiche delle partite ospitate qui'),
+      el('ul', { class: 'elenco' }, righe.map(x => el('li', { style: 'flex-direction:column;align-items:flex-start;gap:4px' }, etichetta(x.k), el('span', { class: 'nota2' }, `Scelta ${x.scelta} delle volte in cui si poteva. Giuste ${x.giuste} su ${x.fatte}: facili ${x.livelli[0]}, medie ${x.livelli[1]}, difficili ${x.livelli[2]}.`)))),
+      el('button', { onclick: async () => { try { await navigator.clipboard.writeText(testo); nota('Copiate: incollale dove vuoi'); } catch { nota('Non riesco a copiare da questo telefono'); } } }, 'Copia le statistiche'));
+  }
   function salvaEPubblica() {
     if (!ancoraMio()) return;
     const prima = S;
@@ -1062,6 +1088,7 @@ const Gioco = (function () {
       LS.set(kV(sess.g), String(H.vivo));
     }
     S = JSON.parse(JSON.stringify(H.S));
+    try { conta(prima); } catch { }                // i conteggi non devono mai fermare il gioco
     pubblica(); segnala(prima); ridisegna();
   }
   let vivoSalvato = 0;
@@ -1613,7 +1640,7 @@ const Gioco = (function () {
       el('p', { class: 'tenue piccolo' }, 'Le domande sono lette da una voce registrata, uguale su ogni telefono. La voce scelta qui sotto serve solo se la registrazione non si carica.'), boxVoce,
       interruttore('opz', 'Legge anche le quattro risposte', 'Solo con la voce del telefono: le registrazioni leggono la domanda.'),
       el('button', { onclick: () => { sbloccaAudio(); suona('giusto'); if (vuoleVoce() && !(S && S.fase === 'domanda')) setTimeout(() => leggi((window.DOMANDE && window.DOMANDE[0] || {}).q || 'Questa è la voce che legge le domande.', []), 500); } }, 'Prova'),
-      el('p', { class: 'tenue piccolo' }, 'Se non senti niente alza il volume del telefono; su iPhone controlla anche il tasto silenzioso.'),
+      el('p', { class: 'tenue piccolo' }, 'Se non senti niente alza il volume del telefono; su iPhone controlla anche il tasto silenzioso.'), ...[statistiche()].filter(Boolean),
       el('button', { class: 'primo', onclick: chiudi }, 'Chiudi')));
     fuori.classList.remove('nascosto'); document.addEventListener('keydown', esc); testa.focus();
   }
@@ -2268,12 +2295,13 @@ const Gioco = (function () {
         const esclusi = G.CHIAVI.filter(c => prima[c] && !S.cat.opz.includes(c));
         const sotto = `Domanda finale per ${mioTurno ? (S.squadre ? 'voi' : 'te') : S.squadre ? 'la ' + minuscola(p.n) : p.n}: ` +
           (solo ? (posso ? 'scegli tu la categoria.' : 'la categoria la sceglie l\'avversario.') : posso ? 'votate la categoria.' : 'gli avversari votano la categoria.');
-        return carta(testa(sotto), bis && el('p', null, el('strong', null, 'Parità: spareggio. '), S.cat.opz.map(c => catN(c) + (prima[c] ? ' ' + voti(prima[c]) : '')).join(', ') + '.' +
+        return carta(testa(sotto, el('span', { class: 'secondi', id: 'secvoto' }, '')), el('div', { class: 'barra' }, el('i', { id: 'barravoto' })), bis && el('p', null, el('strong', null, 'Parità: spareggio. '), S.cat.opz.map(c => catN(c) + (prima[c] ? ' ' + voti(prima[c]) : '')).join(', ') + '.' +
             (esclusi.length ? ' Fuori: ' + esclusi.map(c => catN(c) + ' ' + voti(prima[c])).join(', ') + '.' : '')),
           posso && el('div', { class: 'categorie' }, G.RUOTA.filter(c => S.cat.opz.includes(c)).map(c => el('button', colore(c, { class: c === voto ? 'votata' : '', 'aria-pressed': String(c === voto), onclick: () => vota(c) }),
             c === voto ? '✓ ' + G.CAT[c].n : G.CAT[c].n))),
           !solo && el('p', { class: 'tenue piccolo' }, voto !== null && posso ? 'Hai votato: puoi cambiare finché votano gli altri.' : bis ? 'Se finisce ancora pari decide la sorte.' : 'Vince la più votata. In parità: spareggio o sorteggio.'),
-          el('p', { class: 'tenue piccolo', id: 'fravoto', 'aria-live': 'off' }, ''));
+          !solo && el('p', { class: 'piccolo' }, mioTurno ? 'Hanno 30 secondi: chi non vota in tempo perde il voto.' : 'Chi non vota in tempo perde il voto.'),
+          solo && el('p', { class: 'piccolo' }, 'Allo scadere del tempo la categoria si estrae a sorte.'));
       }
       const scelgo = tocca, sotto = (tocca ? 'Sei al centro: scegli la categoria.' : (S.squadre ? nome + ' è' : 'È') + ' al centro e sceglie la categoria. ' + dopo);
       return carta(testa(sotto), scelgo && el('div', { class: 'categorie' }, G.RUOTA.map(c => el('button', colore(c, { disabled: blocco, onclick: () => fai('categoria', { c }) }), G.CAT[c].n))));
@@ -2369,9 +2397,12 @@ const Gioco = (function () {
   /* ---------- tempo e avvisi ---------- */
   function battiTempo() {
     document.body.classList.toggle('finalissima', !!S && S.fase === 'domanda' && S.dom.fin && !S.pausa);
-    if (siVota() && $('fravoto')) {
-      const n = S.scade === null ? null : Math.max(0, Math.min(30, Math.ceil((S.scade - oraHost()) / 1000)));
-      $('fravoto').textContent = n === null ? '' : 'Tempo per votare: ' + n + (n === 1 ? ' secondo.' : ' secondi.');
+    if (siVota() && $('secvoto')) {
+      const resta = S.scade === null ? G.VOTO : Math.max(0, Math.min(G.VOTO, S.scade - oraHost())), sec = Math.ceil(resta / 1000), s = $('secvoto');
+      s.textContent = String(sec); s.classList.toggle('male', resta < 8000);
+      $('barravoto').style.transform = `scaleX(${resta / G.VOTO})`;
+      const tocca = G.indicePed(S, io) >= 0 && G.indicePed(S, io) !== S.turno && !S.risp.includes(io);
+      if (sec !== ultimoTic) { ultimoTic = sec; if (tocca && sec > 0 && sec <= 5) suona('tic'); }
     }
     if (S && S.fase === 'esito' && $('fra')) {      // sul posto, senza ridisegnare i tasti
       const n = Math.max(0, Math.min(60, Math.ceil((S.scade - oraHost()) / 1000)));
