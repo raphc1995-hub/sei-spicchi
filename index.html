@@ -96,8 +96,10 @@ select.stretto{min-height:44px;padding:4px 6px;max-width:104px}
   .in-gioco #app>#z-tab{position:fixed;z-index:3;left:var(--sin);top:0;height:var(--alto);width:var(--lato);margin:0;transform:none;display:flex;align-items:center}
   .in-gioco #z-vista.riposa{display:flex}
 }
-.cella{stroke:var(--fondo);stroke-width:1.8;transition:opacity .2s}
-.scelta .cella:not(.meta),.scelta .dadino,.scelta .sigla{opacity:.38}
+/* le caselle spente hanno colori pieni gia' scuriti (--sp), mai trasparenza: con opacity ogni casella diventava un'immagine
+   a parte e su alcuni telefoni Android si vedevano riquadri rotti durante lo zoom */
+.cella{stroke:var(--fondo);stroke-width:1.8}
+.sigla{color:var(--c)}.scelta .sigla{color:var(--sp)}.scelta .cella:not(.meta),.scelta .dadino [style]{fill:var(--sp)}.scelta .stella path{stroke:var(--bo)}
 .cella.meta{stroke:#fff;stroke-width:2.6}
 .numero{outline:none}
 .numero.tocca{cursor:pointer}
@@ -2030,18 +2032,21 @@ const Gioco = (function () {
     return `M${f2(gira(-w, dentro))}${est}L${f2(gira(w, dentro))}Z`;
   }
   const SU = 216, GIU = 180, LATO = 360, ALTO = SU + GIU; // vista intera; in alto c'e' posto per le pedine della corona
+  // il colore che si vedrebbe mettendo sopra a «sotto» il colore «c» al 38%
+  const spento = (c, sotto = '#12141c') => (c.length < 7 && (c = c.replace(/\w/g, '$&$&')), '#' + [1, 3, 5].map(i => Math.round(parseInt(c.slice(i, i + 2), 16) * .38 + parseInt(sotto.slice(i, i + 2), 16) * .62).toString(16).padStart(2, '0')).join(''));
   let tab = null;
   function creaTabellone() {
-    const celle = G.CASELLE.map((k, i) => svg('path', { class: 'cella', d: sagoma(i), fill: k.c ? G.CAT[k.c].col : k.t === 'T' ? '#e6e9f2' : '#f4f5f9' }));
+    const tinta = k => k.c ? G.CAT[k.c].col : k.t === 'T' ? '#e6e9f2' : '#f4f5f9', buia = spento('#e6e9f2');
+    const celle = G.CASELLE.map((k, i) => svg('path', { class: 'cella', d: sagoma(i), fill: tinta(k), style: '--sp:' + spento(tinta(k)) }));
     const scritte = G.CASELLE.map((k, i) => {
       const { x, y } = luogo(i);
-      if (k.t === 'S') return svg('g', { class: 'sigla', style: 'color:' + G.CAT[k.c].t, transform: `translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(.92)` }, segni(k.c));
+      if (k.t === 'S') return svg('g', { class: 'sigla', style: `--c:${G.CAT[k.c].t};--sp:${spento(G.CAT[k.c].t, spento(tinta(k)))}`, transform: `translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(.92)` }, segni(k.c));
       if (k.t === 'T') return svg('g', { class: 'dadino', transform: `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${luogo(i).ang.toFixed(1)})` },
-        svg('rect', { x: -6.5, y: -6.5, width: 13, height: 13, rx: 3, fill: '#10121a' }),
-        [[-3, -3], [3, 3], [0, 0]].map(([cx, cy]) => svg('circle', { cx, cy, r: 1.4, fill: '#fff' })));
+        svg('rect', { x: -6.5, y: -6.5, width: 13, height: 13, rx: 3, fill: '#10121a', style: '--sp:' + spento('#10121a', buia) }),
+        [[-3, -3], [3, 3], [0, 0]].map(([cx, cy]) => svg('circle', { cx, cy, r: 1.4, fill: '#fff', style: '--sp:' + spento('#ffffff', buia) })));
       return null;
     });
-    const stella = svg('g', { class: 'dadino' }, G.RUOTA.map((c, j) => svg('path', { d: `M0 0L${f2(punto(20, j * 60 - 30))}L${f2(punto(20, j * 60 + 30))}Z`, fill: G.CAT[c].col, stroke: '#f4f5f9', 'stroke-width': 1.5 })));
+    const centro = spento('#f4f5f9'), stella = svg('g', { class: 'dadino stella' }, G.RUOTA.map((c, j) => svg('path', { d: `M0 0L${f2(punto(20, j * 60 - 30))}L${f2(punto(20, j * 60 + 30))}Z`, fill: G.CAT[c].col, stroke: '#f4f5f9', 'stroke-width': 1.5, style: `--sp:${spento(G.CAT[c].col, centro)};--bo:${centro}` })));
     const pedine = svg('g'), mete = svg('g'), traccia = svg('g', { class: 'scia' });
     tab = { celle, pedine, mete, traccia, ped: {}, vista: INTERA, mano: null, posti: {}, ostacoli: [],
       svg: svg('svg', { class: 'tabellone', viewBox: `-180 ${-SU} ${LATO} ${ALTO}`, role: 'group', 'aria-label': 'Tabellone' }, celle, scritte, stella, traccia, pedine, mete) };
@@ -2226,6 +2231,8 @@ const Gioco = (function () {
       tab.firma = firma;
       tab.svg.classList.toggle('scelta', mete.length > 0);
       tab.celle.forEach((c, i) => c.classList.toggle('meta', mete.includes(i)));
+      const sopra = tab.svg.querySelector('.sigla');
+      mete.forEach(i => tab.svg.insertBefore(tab.celle[i], sopra)); // il bordo bianco non resta sotto alle vicine
       tab.mete.replaceChildren(...mete.map((a, k) => {
         const { x, y } = luogo(a), n = G.CASELLE[a];
         const scegli = () => { if (tocca) fai('muovi', { a }); };
