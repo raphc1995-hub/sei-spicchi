@@ -169,6 +169,9 @@ details>div{display:flex;flex-direction:column;gap:10px}
 #imposta{position:fixed;inset:0;z-index:10;background:rgba(8,9,14,.8);overflow-y:auto;padding:calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))}
 #imposta>.carta{max-width:496px;margin:0 auto;gap:8px}
 #imposta h2{outline:none}
+.legenda{list-style:none;margin:4px 0;padding:0;display:flex;flex-direction:column;gap:12px}
+.legenda li{display:flex;gap:12px;align-items:center}
+.legenda svg{flex:none}
 input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--accento)}
 .secondi.ascolta{font-size:16px;color:var(--accento)}
 /* festa per spicchio e vittoria: non ferma i tocchi e sparisce da sola */
@@ -269,7 +272,8 @@ const Gioco = (function () {
      0-41 anello in senso orario; 42-71 sei raggi da 5, dalla casella accanto allo spicchio verso il centro; 72 centro.
      Tipi: S spicchio, N normale, T tira ancora, C centro. */
   const SIGLE = { G: 'sto', M: 'art', V: 'sci', A: 'spo', B: 'geo', R: 'spe' };
-  const ANELLO = ['SG M T V A T B', 'SR B T M G T A', 'SV A T B R T G', 'SM G T A V T R', 'SB R T G M T V', 'SA V T R B T M'];
+  // una sola «tira ancora» a meta' di ogni tratto: da una non se ne raggiunge un'altra; nel tratto ci sono le altre cinque categorie
+  const ANELLO = ['SG M V T A R B', 'SR B M T G V A', 'SV A B T R M G', 'SM G A T V B R', 'SB R G T M A V', 'SA V R T B G M'];
   const RAGGI = ['MBVRA', 'BAMVG', 'AGBMR', 'GRABV', 'RVGAM', 'VMRGB'];
   const RUOTA = ['G', 'R', 'V', 'M', 'B', 'A'].map(x => SIGLE[x]);  // ordine degli spicchi sul tabellone
   const N = 73, CENTRO = 72;
@@ -1624,7 +1628,29 @@ const Gioco = (function () {
     c.replaceChildren(el('div', null, el('button', { class: 'mini', 'aria-pressed': String(audioAcceso()), onclick: () => {
       if (muto) { sbloccaAudio(); return; }
       imp[ruolo()] = !imp[ruolo()]; regola(); sbloccaAudio(); if (!audioAcceso()) zitta(); else suona('giusto');
-    } }, muto ? 'Tocca per l\'audio' : audioAcceso() ? 'Audio: acceso' : 'Audio: spento'), pausabile() && el('button', { class: 'mini', 'aria-pressed': String(!!S.pausa), onclick: alternaPausa }, S.pausa ? 'Riprendi' : 'Pausa'), el('button', { class: 'mini', onclick: impostazioni }, 'Impostazioni')));
+    } }, muto ? 'Tocca per l\'audio' : audioAcceso() ? 'Audio: acceso' : 'Audio: spento'), pausabile() && el('button', { class: 'mini', 'aria-pressed': String(!!S.pausa), onclick: alternaPausa }, S.pausa ? 'Riprendi' : 'Pausa'), el('button', { class: 'mini', onclick: impostazioni }, 'Impostazioni'),
+      el('button', { class: 'mini', 'aria-label': 'Regole', onclick: regole }, '?')));
+  }
+  // Le regole di questa partita, nate dalle opzioni scelte. Si aprono solo su questo telefono: gli altri continuano.
+  function regole() {
+    const fuori = $('imposta'), prima = document.activeElement, s = S || { modo: 'classica', finale: 'rapido', altri: false };
+    const chiudi = () => { fuori.classList.add('nascosto'); fuori.replaceChildren(); document.removeEventListener('keydown', esc); if (prima && prima.isConnected) prima.focus(); };
+    const esc = e => { if (e.key === 'Escape') chiudi(); };
+    const casella = (col, dentro) => svg('svg', { width: 34, height: 34, viewBox: '-17 -17 34 34', 'aria-hidden': 'true' }, svg('rect', { x: -16, y: -16, width: 32, height: 32, rx: 5, fill: col }), dentro);
+    const voci = [
+      [casella(G.CAT.sci.col, svg('g', { style: 'color:' + G.CAT.sci.t, transform: 'scale(.95)' }, segni('sci'))), 'Casella grande', 'Se rispondi giusto vinci lo spicchio di quel colore.'],
+      [casella(G.CAT.sci.col), 'Casella colorata', s.modo === 'veloce' ? 'Anche qui, se rispondi giusto, vinci lo spicchio.' : 'Domanda di quel colore: non dà lo spicchio, ma se è giusta tiri ancora.'],
+      [casella('#e6e9f2', [svg('rect', { x: -9, y: -9, width: 18, height: 18, rx: 4, fill: '#10121a' }), [[-4, -4], [0, 0], [4, 4]].map(([cx, cy]) => svg('circle', { cx, cy, r: 2, fill: '#fff' }))]), 'Dado', 'Tiri di nuovo, senza domanda.'],
+      [casella('#f4f5f9', G.RUOTA.map((c, j) => svg('path', { d: spicchio(12, j), fill: G.CAT[c].col }))), 'Centro', 'Scegli tu la categoria della domanda.']];
+    const testa = el('h2', { tabindex: -1 }, 'Come si gioca');
+    fuori.replaceChildren(el('div', { class: 'carta', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Come si gioca' }, testa,
+      el('p', null, 'Tira il dado, scegli una casella e rispondi entro 30 secondi. ', el('b', null, 'Giusto: tiri ancora. Sbagliato: tocca al prossimo.')),
+      el('ul', { class: 'legenda' }, voci.map(([d, n, x]) => el('li', null, d, el('span', null, el('b', null, n), el('span', { class: 'nota2' }, x))))),
+      el('h3', null, 'Per vincere'),
+      el('p', null, (G.soglia(s) < 6 ? 'Prendi 3 spicchi di colore diverso' : 'Prendi tutti e 6 gli spicchi') + (s.finale === 'rapido' ? ': vai subito al centro' : ', poi arriva al centro con il tiro esatto') + '. Gli avversari votano la categoria dell\'ultima domanda. Se sbagli non perdi gli spicchi.'),
+      s.altri && el('h3', null, 'Quando non tocca a te'), s.altri && el('p', null, 'Rispondi in segreto sul tuo telefono. Non vinci spicchi, ma a fine partita si vede chi ne ha indovinate di più.'),
+      el('button', { class: 'primo', onclick: chiudi }, 'Chiudi')));
+    fuori.classList.remove('nascosto'); fuori.scrollTop = 0; document.addEventListener('keydown', esc); testa.focus();
   }
   function impostazioni() {
     const fuori = $('imposta'), prima = document.activeElement;
