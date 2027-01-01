@@ -2625,7 +2625,7 @@ window.DOMANDE = [
 {c:"sto", d:2, q:"A quale famiglia di Reggio Emilia appartenevano i sette fratelli fucilati dai fascisti nel 1943?", o:["Rosselli","Govoni","Di Dio","Cervi"], r:3},
 {c:"sto", d:2, q:"Quale giovane carabiniere nel 1943 si addossò una colpa non sua per salvare 22 ostaggi?", o:["Salvo D'Acquisto","Teresio Olivelli","Giuseppe Perotti","Giovanni Palatucci"], r:0},
 {c:"sto", d:2, q:"Quale paese dell'Appennino bolognese fu teatro di un terribile eccidio di civili nel 1944?", o:["Marzabotto","Boves","Sant'Anna di Stazzema","Civitella in Val di Chiana"], r:0},
-{c:"sto", d:2, q:"In quale isola greca i soldati italiani della divisione Acqui furono massacrati nel 1943?", o:["Lero","Cefalonia","Corfù","Rodi"], r:1},
+{c:"sto", d:2, q:"In quale isola greca i soldati italiani della divisione Acqui furono massacrati nel 1943?", o:["Lero","Cefalonia","Creta","Rodi"], r:1},
 {c:"sto", d:2, q:"Con quale nome gli italiani chiamavano le trasmissioni della BBC ascoltate di nascosto in guerra?", o:["Radio Alleata","Radio Londra","Radio Europa","Voce Libera"], r:1},
 {c:"sto", d:1, q:"Come si chiamavano gli aviatori giapponesi che si lanciavano con l'aereo contro le navi nemiche?", o:["Samurai","Banzai","Kamikaze","Ninja"], r:2},
 {c:"sto", d:2, q:"Attorno a quale città sul Volga si combatté la battaglia che segnò la svolta sul fronte russo?", o:["Stalingrado","Kursk","Kiev","Leningrado"], r:0},
