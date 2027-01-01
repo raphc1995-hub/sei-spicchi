@@ -59,6 +59,8 @@ legend{font-weight:600;padding:0;margin-bottom:8px}
 .colori button{min-height:48px;padding:0;border:3px solid transparent;position:relative}
 .colori button[aria-checked=true]{border-color:#fff;box-shadow:0 0 0 3px var(--fondo) inset}
 .colori button:disabled{opacity:.25}
+.animali{grid-template-columns:repeat(6,1fr);gap:6px}
+.animali button{font-weight:800;font-size:20px}
 .spunta{flex-direction:row;align-items:center;gap:12px;min-height:48px;cursor:pointer}
 .spunta+.spunta{margin-top:6px}
 .spunta input{width:26px;height:26px;flex:none;accent-color:var(--accento)}
@@ -355,13 +357,13 @@ const Gioco = (function () {
   // quante pedine ci sarebbero cominciando adesso
   const quantePedine = S => S.squadre ? new Set(S.gioc.map(g => g.sq)).size : S.gioc.length;
 
-  function crea({ code, b, pub, nome, col }) {
+  function crea({ code, b, pub, nome, col, ani }) {
     const H = {
       code, b, host: pub, giusta: null, segrete: {}, usate: {}, via: null, vivo: 0, modoMano: false,
       S: { v: 3, rev: 1, passo: 1, fase: 'sala', host: pub, modo: 'classica', finale: 'rapido', squadre: false, nsq: 2, altri: false, diff: 0,
         gioc: [], ped: [], turno: 0, ri: false, cat: null, dado: null, dest: null, dom: null, scade: null, legge: false, asp: false, pausa: false, risp: [], esito: null, vince: null }
     };
-    entra(H, pub, { n: nome, c: col });
+    entra(H, pub, { n: nome, c: col, a: ani });
     return H;
   }
 
@@ -370,6 +372,10 @@ const Gioco = (function () {
     if (Number.isInteger(voluto) && voluto >= 0 && voluto < COLORI.length && !presi.includes(voluto)) return voluto;
     return COLORI.findIndex((_, i) => !presi.includes(i));
   }
+
+  // animale sulla pedina: 0 = iniziale del nome, da 1 a ANIMALI; ognuno il suo, chi arriva tardi resta con l'iniziale
+  const ANIMALI = 10;
+  const animaleLibero = (S, voluto, pub) => Number.isInteger(voluto) && voluto > 0 && voluto <= ANIMALI && !S.gioc.some(g => g.p !== pub && g.a === voluto) ? voluto : 0;
 
   function nomeLibero(S, nome, pub) {
     const presi = S.gioc.filter(g => g.p !== pub).map(g => g.n.toLowerCase());
@@ -399,9 +405,9 @@ const Gioco = (function () {
     if (S.fase !== 'sala') return false;               // chi c'era rientra da solo: il posto e' gia' suo
     const n = pulisciNome(m.n);
     if (!n || (i < 0 && S.gioc.length >= MAXG)) return false;
-    const nome = nomeLibero(S, n, pub), c = coloreLibero(S, m.c, pub);
-    if (i >= 0) Object.assign(S.gioc[i], { n: nome, c });
-    else S.gioc.push({ p: pub, n: nome, c, sq: squadraPiuPiccola(S), on: true, ind: 0 });
+    const nome = nomeLibero(S, n, pub), c = coloreLibero(S, m.c, pub), a = animaleLibero(S, m.a, pub);
+    if (i >= 0) Object.assign(S.gioc[i], { n: nome, c, a });
+    else S.gioc.push({ p: pub, n: nome, c, a, sq: squadraPiuPiccola(S), on: true, ind: 0 });
     modoDaSolo(H);
     return true;
   }
@@ -478,10 +484,10 @@ const Gioco = (function () {
   function avvia(H, dom, rnd) {
     const S = H.S;
     if (quantePedine(S) < 2 || !valide(dom).length) return false;
-    const nuova = (k, n, c, m) => ({ k, n, c, pos: CENTRO, sp: [], ok: 0, tot: 0, m, t: 0 });
+    const nuova = (k, n, c, m, a) => ({ k, n, c, a: a || 0, pos: CENTRO, sp: [], ok: 0, tot: 0, m, t: 0 });
     S.ped = S.squadre
       ? SQUADRE.map(([n, c], i) => nuova('sq' + i, n, c, S.gioc.filter(g => g.sq === i).map(g => g.p))).filter(p => p.m.length)
-      : S.gioc.map(g => nuova(g.p, g.n, g.c, [g.p]));
+      : S.gioc.map(g => nuova(g.p, g.n, g.c, [g.p], g.a));
     S.gioc.forEach(g => { g.ind = 0; });
     S.vince = null; H.usate = {};                     // dalla rivincita in poi ci pensa la memoria del telefono
     iniziaTurno(H, rnd(S.ped.length));
@@ -620,7 +626,7 @@ const Gioco = (function () {
     for (const g of m.gioc) {
       if (!g || typeof g !== 'object' || !testo(g.p, 20) || !g.p || !testo(g.n, 200) || !int(g.c, 0, COLORI.length - 1) ||
         !int(g.sq, 0, 5) || !int(g.ind, 0, M) || gioc.some(x => x.p === g.p)) return null;
-      gioc.push({ p: g.p, n: pulisciNome(g.n) || '?', c: g.c, sq: g.sq, on: !!g.on, ind: g.ind });
+      gioc.push({ p: g.p, n: pulisciNome(g.n) || '?', c: g.c, a: int(g.a, 1, ANIMALI) ? g.a : 0, sq: g.sq, on: !!g.on, ind: g.ind });
     }
     const s = { v: 3, rev: m.rev, passo: m.passo, fase: m.fase, host: m.host, modo: m.modo, finale: m.finale, squadre: !!m.squadre, nsq: m.nsq, altri: !!m.altri, diff: m.diff,
       gioc, ped: [], turno: 0, ri: !!m.ri, cat: null, dado: null, dest: null, dom: null, scade: null, legge: false, asp: false, pausa: false, risp: [], esito: null, vince: null };
@@ -638,7 +644,7 @@ const Gioco = (function () {
       // nome della squadra dalla tabella, non dalla rete
       const sq = s.squadre ? /^sq([0-5])$/.exec(p.k) : null;
       if (s.squadre && !sq) return null;
-      s.ped.push({ k: p.k, n: sq ? SQUADRE[sq[1]][0] : pulisciNome(p.n) || '?', c: p.c, pos: p.pos, sp: p.sp.slice(), ok: p.ok, tot: p.tot, m: p.m.slice(), t: p.t });
+      s.ped.push({ k: p.k, n: sq ? SQUADRE[sq[1]][0] : pulisciNome(p.n) || '?', c: p.c, a: !sq && int(p.a, 1, ANIMALI) ? p.a : 0, pos: p.pos, sp: p.sp.slice(), ok: p.ok, tot: p.tot, m: p.m.slice(), t: p.t });
     }
     const ultima = s.ped.length - 1;
     if (!int(m.turno, 0, ultima)) return null;
@@ -1744,7 +1750,7 @@ const Gioco = (function () {
     catch { dire(null); nota('La rete non risponde. Controlla la connessione e riprova.'); return; }
     const code = casuale(10);
     idPartita(code);
-    const rec = G.crea({ code, b, pub: io, nome, col });
+    const rec = G.crea({ code, b, pub: io, nome, col, ani: modulo.ani });
     rec.vivo = Date.now();
     LS.set(kH(code), JSON.stringify(rec)); LS.set(kV(code), String(rec.vivo));
     history.replaceState(null, '', '?g=' + code + '&b=' + b);
@@ -1796,8 +1802,32 @@ const Gioco = (function () {
     });
     return esito;
   }
+  // I dieci animali: musi in un quadrato 24x24 col centro in 0,0, con colori propri; il colore del giocatore resta attorno.
+  // [nome, disegno]; nel disegno: e = ellisse [cx, cy, rx, ry, colore], p = tracciato [d, colore], l = linea [d, colore, spessore].
+  const NERO = '#10121a';
+  const ANIMALI = [
+    ['Gatto', 'p|M-8.5 -2L-8 -11L-2 -7H2L8 -11L8.5 -2Z|#98a2b5;e|0 1 9.3 8.2|#98a2b5;p|M-7 -8.3L-6.6 -5.2L-4.2 -6.8ZM7 -8.3L6.6 -5.2L4.2 -6.8Z|#ffb3c7|0;e|-3.9 -.3 2.1 2.5|#d9ff66;e|3.9 -.3 2.1 2.5|#d9ff66;e|-3.9 -.3 .8 2|N|0;e|3.9 -.3 .8 2|N|0;p|M-1.5 3H1.5L0 4.7Z|#ff7f9f|0;l|M0 4.7V5.6M-2.8 5.6Q-1.3 7.2 0 5.6Q1.3 7.2 2.8 5.6|N|1;l|M-6 3.6L-10.8 2.6M-6 5L-10.6 6M6 3.6L10.8 2.6M6 5L10.6 6|N|.8'],
+    ['Cane', 'e|0 0 8.6 9.2|#d99a55;p|M-5.5 -8C-11.5 -9 -12.5 2 -9.5 5.5C-7 5.5 -6.5 -1 -5.5 -8ZM5.5 -8C11.5 -9 12.5 2 9.5 5.5C7 5.5 6.5 -1 5.5 -8Z|#7a4522;e|0 4.3 4.9 4|#fff3e0|0;e|-3.4 -1.6 1.5 1.8|N|0;e|3.4 -1.6 1.5 1.8|N|0;p|M-1.4 6H1.4V8.6A1.4 1.4 0 0 1 -1.4 8.6Z|#ff6f8b|0;l|M0 3.5V5.6M-2.6 5.2Q-1.3 6.6 0 5.6Q1.3 6.6 2.6 5.2|N|1;e|0 2.4 2.1 1.5|N|0'],
+    ['Volpe', 'p|M-10.5 -10.5L-3.5 -7H3.5L10.5 -10.5L10 -1L0 10.5L-10 -1Z|#f4742b;p|M-9.6 -1L-3 1.2L0 9.7L-9.4 -.5ZM9.6 -1L3 1.2L0 9.7L9.4 -.5Z|#fff|0;p|M-8.8 -8.2L-8.2 -4.4L-5.2 -6.3ZM8.8 -8.2L8.2 -4.4L5.2 -6.3Z|#5b2412|0;e|-4 -1.4 1.5 1.8|N|0;e|4 -1.4 1.5 1.8|N|0;e|0 8.4 1.9 1.7|N|0'],
+    ['Coniglio', 'e|-3.9 -6.6 2.7 5.4|#fff;e|3.9 -6.6 2.7 5.4|#fff;e|-3.9 -6.4 1.2 3.7|#ffb3c7|0;e|3.9 -6.4 1.2 3.7|#ffb3c7|0;e|0 3.2 8.4 7.6|#fff;e|-3.6 1.6 1.5 1.9|N|0;e|3.6 1.6 1.5 1.9|N|0;e|-5.6 5 1.6 1.1|#ffc4d3|0;e|5.6 5 1.6 1.1|#ffc4d3|0;p|M-1.3 4H1.3L0 5.5Z|#ff7f9f|0;p|M-1.6 6.6H1.6V9.2H-1.6Z|#fff|.8;l|M0 5.5V9.2M-2.6 6.6H2.6|N|.9'],
+    ['Panda', 'e|-7 -7 3.4 3.4|#23262f;e|7 -7 3.4 3.4|#23262f;e|0 .6 9.4 8.8|#fff;p|M-6.6 2.4C-8 -1 -4.4 -4.4 -2.3 -2.4C-1.2 -.9 -3.4 3.6 -6.6 2.4ZM6.6 2.4C8 -1 4.4 -4.4 2.3 -2.4C1.2 -.9 3.4 3.6 6.6 2.4Z|#23262f|0;e|-4 -.3 1.1 1.2|#fff|0;e|4 -.3 1.1 1.2|#fff|0;e|0 3.6 1.9 1.3|N|0;l|M0 4.6V5.6M-2.4 5.8Q-1.2 7.2 0 5.7Q1.2 7.2 2.4 5.8|N|1'],
+    ['Rana', 'e|-5 -6 3.7 3.7|#5fd35a;e|5 -6 3.7 3.7|#5fd35a;e|0 1.8 10.3 7.6|#5fd35a;e|-5 -6.2 2.3 2.3|#fff|0;e|5 -6.2 2.3 2.3|#fff|0;e|-5 -6 1.2 1.4|N|0;e|5 -6 1.2 1.4|N|0;e|-7.2 3.8 1.5 1.1|#ffa3b5|0;e|7.2 3.8 1.5 1.1|#ffa3b5|0;l|M-5.8 2.6Q0 8.6 5.8 2.6|N|1.2;l|M-1 -1.2V-.8M1 -1.2V-.8|N|.9'],
+    ['Gufo', 'p|M-8.6 -10.5L-3.5 -8H3.5L8.6 -10.5L9 2C9 7.6 5 10.5 0 10.5S-9 7.6 -9 2Z|#9a6a3f;e|-4 -1.2 4.1 4.1|#fff3d6;e|4 -1.2 4.1 4.1|#fff3d6;e|-4 -1.2 2 2.2|N|0;e|4 -1.2 2 2.2|N|0;e|-3.4 -1.9 .7 .7|#fff|0;e|4.6 -1.9 .7 .7|#fff|0;p|M-1.8 1.6H1.8L0 5Z|#ffb526|.8;l|M-3.4 7.2L-2.2 8.2L-1 7.2M1 7.2L2.2 8.2L3.4 7.2|#fff3d6|1'],
+    ['Maiale', 'p|M-9 -9.6L-3 -7.6L-7.6 -2.4ZM9 -9.6L3 -7.6L7.6 -2.4Z|#f46f95;e|0 .8 9.4 8.8|#ffa6bf;e|0 3 4.3 3.1|#f46f95;e|-1.5 3 .8 1.2|N|0;e|1.5 3 .8 1.2|N|0;e|-4.2 -2 1.4 1.6|N|0;e|4.2 -2 1.4 1.6|N|0;l|M-2 7.6Q0 8.7 2 7.6|N|1'],
+    ['Leone', 'p|M0 -11.5L3.4 -9.6L7.4 -9.4L8.9 -5.8L11.4 -2.8L10.4 1L10.6 5L7.3 7.2L4.8 10.3L0 10.6L-4.8 10.3L-7.3 7.2L-10.6 5L-10.4 1L-11.4 -2.8L-8.9 -5.8L-7.4 -9.4L-3.4 -9.6Z|#b8560f;e|0 .2 7 7.2|#ffc83d;e|0 4 3.5 2.6|#fff3d6|0;e|-2.9 -1.3 1.3 1.6|N|0;e|2.9 -1.3 1.3 1.6|N|0;p|M-1.9 2H1.9L0 4.1Z|#5b2412|0;l|M0 4.1V5M-2.2 5Q-1.1 6.4 0 5Q1.1 6.4 2.2 5|N|1'],
+    ['Pinguino', 'e|0 0 9.4 10.2|#2f3a55;p|M0 -3.8C-2 -7.6 -7.4 -6.2 -7 -.6C-6.8 5 -3.8 8.4 0 8.4S6.8 5 7 -.6C7.4 -6.2 2 -7.6 0 -3.8Z|#fff|0;e|-3.3 -1.4 1.5 1.8|N|0;e|3.3 -1.4 1.5 1.8|N|0;e|-4.7 3 1.4 1|#ffb3c7|0;e|4.7 3 1.4 1|#ffb3c7|0;p|M-2.7 1.4H2.7L0 4.8Z|#ffa01f|.8']
+  ];
+  function animale(a, scala) {
+    return svg('g', { class: 'muso', transform: scala ? `scale(${scala.toFixed(3)})` : null }, ANIMALI[a - 1][1].split(';').map(x => {
+      const [t, d, c, w] = x.split('|'), fill = c === 'N' ? NERO : c, bordo = { stroke: NERO, 'stroke-width': w || 1.1, 'stroke-linejoin': 'round' };
+      if (t === 'e') { const [cx, cy, rx, ry] = d.split(' '); return svg('ellipse', { cx, cy, rx, ry, fill, ...(w === '0' ? {} : bordo) }); }
+      if (t === 'l') return svg('path', { d, fill: 'none', stroke: fill, 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+      return svg('path', { d, fill, ...(w === '0' ? {} : bordo) });
+    }));
+  }
   function gettone(g, i) {
     const c = G.COLORI[g.c];
+    if (g.a) return el('span', { class: 'gettone', style: 'background:' + c[1], 'aria-hidden': 'true' }, svg('svg', { width: 26, height: 26, viewBox: '-12 -12 24 24' }, animale(g.a)));
     return el('span', { class: 'gettone', style: `background:${c[1]};color:${c[2]}`, 'aria-hidden': 'true' }, sigle(S.gioc)[i]);
   }
   const punto = (r, gradi) => { const a = (gradi - 90) * Math.PI / 180; return [r * Math.cos(a), r * Math.sin(a)]; };
@@ -1809,8 +1839,8 @@ const Gioco = (function () {
     return [svg('circle', { r, fill: c[1], stroke: '#10121a', 'stroke-width': r * .08 }),
       G.RUOTA.map((k, j) => svg('path', { d: spicchio(q, j),
         fill: p.sp.includes(k) ? G.CAT[k].col : '#232838', stroke: '#10121a', 'stroke-width': r * .07 })),
-      svg('circle', { r: r * .43, fill: c[1], stroke: '#10121a', 'stroke-width': r * .08 }),
-      svg('text', { y: r * (s.length > 1 ? .16 : .2), 'text-anchor': 'middle', 'font-size': r * (s.length > 1 ? .46 : .56), 'font-weight': 800, fill: c[2] }, s)];
+      svg('circle', { r: r * (p.a ? .56 : .43), fill: c[1], stroke: '#10121a', 'stroke-width': r * .08 }),
+      p.a ? animale(p.a, r * .0385) : svg('text', { y: r * (s.length > 1 ? .16 : .2), 'text-anchor': 'middle', 'font-size': r * (s.length > 1 ? .46 : .56), 'font-weight': 800, fill: c[2] }, s)];
   }
   const torta = (p, i, lato) => svg('svg', { class: 'torta', width: lato, height: lato, viewBox: '-21 -21 42 42', role: 'img',
     'aria-label': 'Pedina di ' + p.n + ', spicchi: ' + (p.sp.map(catN).join(', ') || 'nessuno') }, pedina(p, i, 20));
@@ -1850,24 +1880,30 @@ const Gioco = (function () {
   function schermoModulo(chiave, titolo, sotto, testoBottone, invio, sopra, annulla) {
     if (apriSchermo(chiave)) {
       const gia = S && S.gioc[G.indice(S, io)];
-      modulo = { col: gia ? gia.c : Number(LS.get('ss.col') ?? rnd(10)), occupato: null };
+      modulo = { col: gia ? gia.c : Number(LS.get('ss.col') ?? rnd(10)), ani: gia ? gia.a || 0 : Number(LS.get('ss.ani')) || 0, occupato: null };
       const nome = el('input', { type: 'text', maxlength: 28, autocomplete: 'off', autocapitalize: 'words', enterkeyhint: 'go', placeholder: 'Fino a 14 caratteri' });
       nome.value = gia ? gia.n : (LS.get('ss.nome') || '');
       modulo.bott = el('button', { class: 'primo', type: 'submit' }, testoBottone);
       modulo.testo = testoBottone;
       modulo.colori = G.COLORI.map((c, i) => el('button', { type: 'button', role: 'radio', 'aria-label': c[0], title: c[0],
         style: 'background:' + c[1], onclick() { modulo.col = i; aggiornaColori(); } }));
+      const lettera = el('span');
+      modulo.lettera = () => { lettera.textContent = (Array.from(nome.value.replace(/[^\p{L}\p{N}]/gu, ''))[0] || 'A').toLocaleUpperCase('it'); };
+      nome.addEventListener('input', modulo.lettera);
+      modulo.animali = [el('button', { type: 'button', role: 'radio', 'aria-label': 'Iniziale del nome', onclick() { modulo.ani = 0; aggiornaColori(); } }, lettera),
+        ...ANIMALI.map(([n], i) => el('button', { type: 'button', role: 'radio', 'aria-label': n, title: n, onclick() { modulo.ani = i + 1; aggiornaColori(); } }, svg('svg', { width: 34, height: 34, viewBox: '-12.5 -12.5 25 25', 'aria-hidden': 'true' }, animale(i + 1))))];
       const form = el('form', { class: 'carta', onsubmit(e) {
         e.preventDefault();
         if (modulo.occupato) return;
         const n = G.pulisciNome(nome.value);
         if (!n) { nota('Scrivi il tuo nome'); nome.focus(); return; }
-        LS.set('ss.nome', n); LS.set('ss.col', String(modulo.col));
+        LS.set('ss.nome', n); LS.set('ss.col', String(modulo.col)); LS.set('ss.ani', String(modulo.ani));
         invio(n, modulo.col, t => { modulo.occupato = t; aggiornaColori(); });
       } },
         el('h2', null, titolo), sotto && el('p', { class: 'tenue' }, sotto),
         el('label', null, 'Il tuo nome', nome),
         el('fieldset', null, el('legend', null, 'Il tuo colore'), el('div', { class: 'colori', role: 'radiogroup' }, modulo.colori)),
+        el('fieldset', null, el('legend', null, 'Sulla tua pedina'), el('div', { class: 'colori animali', role: 'radiogroup' }, modulo.animali)),
         modulo.bott, annulla && el('button', { type: 'button', onclick: annulla }, 'Annulla'));
       app.append(marchio(), ...(sopra || []), form);
     }
@@ -1878,6 +1914,10 @@ const Gioco = (function () {
     const presi = S ? S.gioc.filter(g => g.p !== io).map(g => g.c) : [];
     if (!(modulo.col >= 0 && modulo.col < 10) || presi.includes(modulo.col)) modulo.col = G.COLORI.findIndex((_, i) => !presi.includes(i));
     modulo.colori.forEach((b, i) => { b.disabled = presi.includes(i); b.setAttribute('aria-checked', String(i === modulo.col)); });
+    const musi = S ? S.gioc.filter(g => g.p !== io && g.a).map(g => g.a) : [];
+    if (!(modulo.ani >= 0 && modulo.ani <= ANIMALI.length) || musi.includes(modulo.ani)) modulo.ani = 0;
+    modulo.animali.forEach((b, i) => { b.disabled = musi.includes(i); b.setAttribute('aria-checked', String(i === modulo.ani)); b.style.background = i === modulo.ani ? G.COLORI[modulo.col][1] : ''; b.style.color = i === modulo.ani ? G.COLORI[modulo.col][2] : ''; });
+    modulo.lettera();
     modulo.bott.disabled = !!modulo.occupato;
     modulo.bott.textContent = modulo.occupato || modulo.testo;
   }
@@ -1906,10 +1946,10 @@ const Gioco = (function () {
     if (S.fase === 'sala' && (mio < 0 || modifica)) {
       if (mio < 0 && S.gioc.length >= G.MAXG) return messaggio('piena', 'Partita al completo', 'Ci sono già 10 giocatori.');
       const inCorso = entrataDa && Date.now() - entrataDa < 6000;
-      schermoModulo(mio < 0 ? 'entra' : 'modifica', mio < 0 ? 'Entra nella partita' : 'Cambia nome o colore',
+      schermoModulo(mio < 0 ? 'entra' : 'modifica', mio < 0 ? 'Entra nella partita' : 'Cambia nome, colore o animale',
         mio < 0 ? 'Ti aspettano al tavolo.' : null, mio < 0 ? 'Entra' : 'Salva', (n, c) => {
-          if (sess.host) { modifica = false; fai('entra', { n, c }); ridisegna(); return; }
-          if (!voce({ t: 'entra', n, c })) { nota('Non sei collegato: riprova fra un attimo'); return; }
+          if (sess.host) { modifica = false; fai('entra', { n, c, a: modulo.ani }); ridisegna(); return; }
+          if (!voce({ t: 'entra', n, c, a: modulo.ani })) { nota('Non sei collegato: riprova fra un attimo'); return; }
           if (mio >= 0) { modifica = false; ridisegna(); return; }
           entrataDa = Date.now(); ridisegna();
         }, null, mio < 0 ? null : () => { modifica = false; ridisegna(); });
@@ -1999,7 +2039,7 @@ const Gioco = (function () {
     });
     const nDom = ospite ? G.valide(window.DOMANDE).length : 1;
     zona('comandi', [ospite, n, q, S.modo, S.finale, S.squadre, S.nsq, S.altri, S.diff, nDom], () => {
-      const cambia = el('button', { onclick: () => { modifica = true; ridisegna(); } }, 'Cambia nome o colore');
+      const cambia = el('button', { onclick: () => { modifica = true; ridisegna(); } }, 'Cambia nome, colore o animale');
       if (!ospite) return el('section', { class: 'carta' }, el('h2', null, 'Sei dentro'),
         el('p', { class: 'tenue' }, `Partita ${nomeModo(S.modo).toLowerCase()}, ${nomeFinale(S.finale).toLowerCase()}, ${G.durata(q, S.modo, S.finale)}. Domande: ${nomeLivelli(S.diff)}${S.altri ? '. Rispondono anche gli altri, in segreto' : ''}. Si comincia quando chi ospita dà il via.`),
         cambia, el('button', { onclick: () => fai('esci') }, 'Esci dalla partita'));
@@ -2128,7 +2168,7 @@ const Gioco = (function () {
   }
   // Contorno del segnaposto con la punta in 0,0 e la testa in hx,hy.
   function goccia(hx, hy, r) {
-    const l = Math.hypot(hx, hy), corta = l < r * 2.2, ux = hx / l, uy = hy / l;
+    const l = Math.max(Math.hypot(hx, hy), r * 1.001), corta = l < r * 2.2, ux = hx / l, uy = hy / l; // mentre la testa gira puo' passare sopra alla punta
     const k = corta ? r * r / l : 0, m = corta ? r * Math.sqrt(1 - r * r / (l * l)) : r * .4; // corta: i lati sono tangenti alla testa
     const bx = hx - ux * k, by = hy - uy * k;
     return `M0 0L${f2([bx - uy * m, by + ux * m])}L${f2([bx + uy * m, by - ux * m])}ZM${f2([hx - r, hy])}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
@@ -2138,7 +2178,7 @@ const Gioco = (function () {
     return svg('g', { class: 'corpo' }, suo && svg('path', { class: 'alone', fill: 'none', stroke: '#fff', 'stroke-width': 11, 'stroke-linejoin': 'round' }),
       svg('path', { stroke: '#10121a', 'stroke-width': 5.5, 'stroke-linejoin': 'round' }), svg('path', { stroke: suo ? '#fff' : '#a4a9b8', 'stroke-width': 3, 'stroke-linejoin': 'round' }),
       svg('path', { fill: c[1] }), !suo && svg('path', { fill: '#10121a', opacity: .24 }), // le altre: opache ma piu' spente
-      svg('text', { 'font-size': r * (s.length > 1 ? .95 : 1.25), fill: c[2] }, s));
+      p.a ? svg('g', { 'data-k': (r / 13.4).toFixed(3) }, animale(p.a)) : svg('text', { 'font-size': r * (s.length > 1 ? .95 : 1.25), fill: c[2] }, s));
   }
 
   // Movimento della pedina: v = [x, y della punta, x, y della testa rispetto alla punta].
@@ -2150,7 +2190,7 @@ const Gioco = (function () {
     if (e.testa === testa) return;
     e.testa = testa;
     const d = goccia(v[2], v[3], e.r);
-    for (const x of e.firstChild.children) if (x.tagName === 'text') { x.setAttribute('x', v[2]); x.setAttribute('y', v[3] + e.r * .44); } else x.setAttribute('d', d);
+    for (const x of e.firstChild.children) if (x.tagName === 'g') x.setAttribute('transform', `translate(${testa}) scale(${x.dataset.k})`); else if (x.tagName === 'text') { x.setAttribute('x', v[2]); x.setAttribute('y', v[3] + e.r * .44); } else x.setAttribute('d', d);
   }
   function sposta(e, v, via = [], dura = 600, ogni) {
     const da = e.dove;
@@ -2281,7 +2321,7 @@ const Gioco = (function () {
     const ordine = JSON.stringify([S.ped.map(x => x.pos), tab.ostacoli]);
     if (tab.ordine !== ordine) { tab.ordine = ordine; tab.posti = disponi(S.ped.map(x => { const l = luogo(x.pos); return [l.x, l.y]; }), r, tab.ostacoli); }
     S.ped.forEach((x, i) => {
-      const { x: cx, y: cy } = luogo(x.pos), suo = i === S.turno, rp = suo || S.ped.length < 5 ? r : r * .76, f = [x.c, i, rp, suo].join('|'), v = [cx, cy, ...tab.posti[i]];
+      const { x: cx, y: cy } = luogo(x.pos), suo = i === S.turno, rp = suo || S.ped.length < 5 ? r : r * .76, f = [x.c, x.a, i, rp, suo].join('|'), v = [cx, cy, ...tab.posti[i]];
       let e = tab.ped[x.k];
       if (!e) { e = tab.ped[x.k] = svg('g', { class: 'pedina' }); tab.pedine.append(e); }
       if (e.dataset.f !== f) {
