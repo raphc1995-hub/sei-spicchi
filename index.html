@@ -636,7 +636,8 @@ const Gioco = (function () {
     return true;
   }
 
-  // mem: domande gia' sentite da questo telefono, chiave -> quando. Prima le mai sentite, poi quelle della serata piu' lontana.
+  // mem.t: domande gia' sentite da questo telefono, chiave -> quando; mem.g: un insieme di chiavi per ogni altro presente.
+  // Prima quelle che nessuno ha sentito, poi quelle sentite da meno persone e, a pari, nella serata piu' lontana.
   function pesca(H, cat, dom, rnd, mem, diff) {
     const v = valide(dom);
     let tutte = v.filter(x => x.d.c === cat);
@@ -648,13 +649,12 @@ const Gioco = (function () {
       usate.length = 0;
       libere = tutte.length > 1 ? tutte.filter(x => x.k !== ultima) : tutte;
     }
-    const quando = x => Number(mem[x.k]) || 0, liv = GRADI[diff];
-    if (diff) {
-      // Livelli scelti: mai sentite di quei livelli, poi del livello vicino; poi le gia' sentite, nello stesso ordine; il livello lontano per ultimo.
-      const grado = x => { const l = Math.min(...liv.map(y => Math.abs(x.l - y))); return l > 1 ? 4 : l + (quando(x) ? 2 : 0); };
-      const meglio = Math.min(...libere.map(grado));
-      libere = libere.filter(x => grado(x) === meglio);
-    } else if (libere.some(x => !quando(x))) libere = libere.filter(x => !quando(x));
+    const mie = mem.t || mem, altri = mem.g || [], quando = x => Number(mie[x.k]) || 0, liv = GRADI[diff];
+    const quanti = x => altri.reduce((s, g) => s + g.has(x.k), quando(x) ? 1 : 0);
+    // Livelli scelti: mai sentite, poi sentite da meno di meta' dei presenti; poi il livello vicino; poi le sentite da molti; il livello lontano per ultimo.
+    const grado = x => { const l = Math.min(...liv.map(y => Math.abs(x.l - y))), n = quanti(x); return l > 1 ? 4 : l + (!n ? 0 : n * 2 < altri.length + 1 ? .5 : 2); };
+    const gradi = libere.map(grado), meglio = Math.min(...gradi);
+    libere = libere.filter((x, i) => gradi[i] === meglio);
     // Prima si estrae il livello: con due meta' e meta', con tutti 30% facili, 50% medie, 20% difficili.
     const ci = liv.filter(y => libere.some(x => x.l === y));
     if (ci.length > 1) {
@@ -663,6 +663,8 @@ const Gioco = (function () {
       const y = ci.find(y => (k -= peso(y)) < 0);
       libere = libere.filter(x => x.l === y);
     }
+    const pochi = Math.min(...libere.map(quanti));
+    libere = libere.filter(x => quanti(x) === pochi);
     const prima = Math.min(...libere.map(quando));
     libere = libere.filter(x => quando(x) <= (prima && prima + SERATA));
     const x = libere[rnd(libere.length)];
@@ -1047,7 +1049,32 @@ const Gioco = (function () {
     const tutte = Object.entries(sentite);
     if (tutte.length > 8000) sentite = Object.fromEntries(tutte.sort((a, b) => b[1] - a[1]).slice(0, 6000));
     LS.set('ss.sentite', JSON.stringify(sentite));
+    if (sess.host) for (const p in gruppo) gruppo[p].add(k); // la sentono tutti i presenti
   }
+  // Chi entra dice a chi ospita quali domande ha gia' sentito: un bit per domanda, sei per lettera. Vale solo fra pagine con le stesse domande.
+  const ALF64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+  let gruppo = {}, banca = null;                         // gruppo: persona -> insieme di chiavi, solo in chi ospita
+  const leggiBanca = () => banca || (banca = (k => ({ k, v: G.impronta(k.join()) }))(G.valide(window.DOMANDE).map(x => x.k)));
+  function dichiara() {
+    const { k, v } = leggiBanca(); let d = '';
+    for (let i = 0; i < k.length; i += 6) { let n = 0; for (let j = 0; j < 6; j++) if (sentite[k[i + j]]) n |= 1 << j; d += ALF64[n]; }
+    return { v, d };
+  }
+  function ascolta(pub, m) {
+    const { k, v } = leggiBanca();
+    if (!m || m.v !== v || typeof m.d !== 'string' || m.d.length !== Math.ceil(k.length / 6)) return;
+    if (!gruppo[pub] && Object.keys(gruppo).length >= 40) return;
+    const s = gruppo[pub] = new Set();
+    for (let i = 0; i < k.length; i++) if (ALF64.indexOf(m.d[i / 6 | 0]) >> i % 6 & 1) s.add(k[i]);
+    LS.set(kG(sess.g), JSON.stringify(Object.assign(LS.json(kG(sess.g)) || {}, { [pub]: { v: m.v, d: m.d } })));
+  }
+  // Pagina di chi ospita riaperta: le dichiarazioni erano salvate; le domande delle ultime ore le hanno sentite tutti.
+  function riprendiGruppo() {
+    gruppo = {};
+    const x = LS.json(kG(sess.g)) || {}, recenti = Object.keys(sentite).filter(k => Date.now() - sentite[k] < 8 * 3600e3);
+    for (const p in x) { ascolta(p, x[p]); if (gruppo[p]) recenti.forEach(k => gruppo[p].add(k)); }
+  }
+  const memoria = () => ({ t: sentite, g: H.S.gioc.filter(g => g.p !== H.host && g.on && gruppo[g.p]).map(g => gruppo[g.p]) });
   function casuale(lungh) {
     const alf = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789', L = alf.length;
     let s = '';
@@ -1172,7 +1199,7 @@ const Gioco = (function () {
       c.subscribe(sess.host ? [topic('voce')] : [topic('stato')], { qos: 1 }, (err, dati) => {
         if (c !== net || err || (dati || []).some(x => x.qos > 2)) return; // non confermata: ci pensa la sentinella
         collegato = true; collegatoDa = Date.now(); scarto = null; campioni = [];
-        if (sess.host) { ultimaEco = Date.now(); pubblica(); eco(); } else voce({ t: 'sync' });
+        if (sess.host) { ultimaEco = Date.now(); pubblica(); eco(); } else voce({ t: 'sync', s: dichiara() });
         ridisegna();
       });
     });
@@ -1252,7 +1279,7 @@ const Gioco = (function () {
     const pub = G.impronta(m.u);
     if (pub === H.host) return;                 // chi ospita non passa mai dalla rete
     let cambiato = false;
-    if (m.t === 'sync') pubblicaTraPoco();
+    if (m.t === 'sync') { pubblicaTraPoco(); ascolta(pub, m.s); }
     if (H.S.fase === 'chiusa') return;
     if (RETE_AMMESSE.includes(m.t)) cambiato = agisci(pub, m);
     const g = H.S.gioc[G.indice(H.S, pub)];
@@ -1261,7 +1288,7 @@ const Gioco = (function () {
   }
 
   /* ---------- chi ospita: salvataggio e battito ---------- */
-  const kH = g => 'ss.host.' + g, kI = g => 'ss.ist.' + g, kV = g => 'ss.vivo.' + g;
+  const kH = g => 'ss.host.' + g, kI = g => 'ss.ist.' + g, kV = g => 'ss.vivo.' + g, kG = g => 'ss.gruppo.' + g;
   function ancoraMio() {
     if (H.S.fase === 'chiusa' || LS.get(kI(sess.g)) === istanza) return true;
     if (!fermo) { fermo = true; chiudiRete(); ridisegna(); }
@@ -1311,7 +1338,7 @@ const Gioco = (function () {
     const prima = S;
     H.S.rev++;
     if (H.S.fase === 'chiusa') {                 // chiusa: non resta niente da riprendere
-      [kH(sess.g), kV(sess.g), kI(sess.g)].forEach(k => LS.del(k));
+      [kH(sess.g), kV(sess.g), kI(sess.g), kG(sess.g)].forEach(k => LS.del(k));
       if ((LS.json('ss.ultima') || {}).g === sess.g) LS.del('ss.ultima');
     } else {
       LS.set(kH(sess.g), JSON.stringify(H));
@@ -1327,7 +1354,7 @@ const Gioco = (function () {
     const ora = Date.now();
     if (ora - H.vivo > 5000) for (const g of H.S.gioc) if (g.on) visto[g.p] = ora; // ero fermo io, non loro
     H.leggo = potraLeggere();
-    let cambiato = G.batti(H, ora, window.DOMANDE, rnd, sentite);
+    let cambiato = G.batti(H, ora, window.DOMANDE, rnd, memoria());
     for (const g of H.S.gioc) {
       const on = g.p === H.host || ora - (visto[g.p] || (visto[g.p] = g.on ? ora : ora - 25000)) < 25000;
       if (on !== g.on) { g.on = on; cambiato = true; }
@@ -1338,7 +1365,7 @@ const Gioco = (function () {
   }
 
   /* ---------- intenzioni ---------- */
-  function agisci(pub, m) { H.leggo = potraLeggere(); return G.azione(H, pub, m, window.DOMANDE, Date.now(), rnd, sentite); }
+  function agisci(pub, m) { H.leggo = potraLeggere(); return G.azione(H, pub, m, window.DOMANDE, Date.now(), rnd, memoria()); }
   let attesa = null, cambioPasso = 0;
   const DI_GIOCO = ['pausa', 'tira', 'muovi', 'categoria', 'rispondi', 'avanti', 'avvia', 'sala', 'salta', 'compagno'];
   const bloccato = () => !!attesa && !!S && attesa.passo === S.passo && Date.now() - attesa.t < 4000;
@@ -1992,7 +2019,7 @@ const Gioco = (function () {
     tieniAcceso(); ascoltoDa = Date.now(); pausa = 12000;
     if (!sess || fermo || !window.mqtt) return;
     // dopo un blocco dello schermo la connessione puo' sembrare viva ed essere morta: si riapre
-    if (!collegato || Date.now() - nascostoDa > 8000) apriRete(); else if (!sess.host) voce({ t: 'sync' });
+    if (!collegato || Date.now() - nascostoDa > 8000) apriRete(); else if (!sess.host) voce({ t: 'sync', s: dichiara() });
     battito(); fineCammino();
   });
   window.addEventListener('online', () => { if (svegliaAttesa) svegliaAttesa(); if (sess && !fermo && !collegato && window.mqtt) apriRete(); });
@@ -2011,7 +2038,7 @@ const Gioco = (function () {
   }
 
   function apriComeHost(rec) {
-    H = rec; sess = { g: H.code, b: H.b, host: true }; staccatoDa = Date.now(); // l'attesa si conta da qui, non dall'apertura della pagina
+    H = rec; sess = { g: H.code, b: H.b, host: true }; staccatoDa = Date.now(); riprendiGruppo(); // l'attesa si conta da qui, non dall'apertura della pagina
     LS.set(kI(sess.g), istanza);
     H.vivo = Number(LS.get(kV(sess.g))) || H.vivo;
     LS.set('ss.ultima', JSON.stringify({ g: sess.g, b: sess.b, t: Date.now() }));
@@ -2037,7 +2064,7 @@ const Gioco = (function () {
   function pulisciVecchie() {
     try {
       for (const k of Object.keys(localStorage)) if (k.startsWith('ss.vivo.') && Date.now() - Number(localStorage.getItem(k)) > 2 * 864e5) {
-        const g = k.slice(8); [kH(g), kI(g), kV(g)].forEach(x => LS.del(x));
+        const g = k.slice(8); [kH(g), kI(g), kV(g), kG(g)].forEach(x => LS.del(x));
       } else if (k.startsWith('ss.id.') && !(Date.now() - (LS.json(k) || {}).t < 2 * 864e5)) LS.del(k);
       LS.del('ss.uid');
     } catch { }
