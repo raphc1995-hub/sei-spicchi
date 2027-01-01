@@ -176,14 +176,25 @@ details>div{display:flex;flex-direction:column;gap:10px}
 .in-gioco #app>#z-tasca{max-width:none}
 #z-tasca .riga{max-width:496px;margin:0 auto}
 #z-tasca button{min-height:48px;padding:6px 12px;width:auto;flex:none}
-#z-tasca button.cresci{flex:1;font-size:16px;line-height:1.15;padding:4px 8px}
+#z-tasca button.cresci{flex:1;position:relative;overflow:hidden;font-size:16px;line-height:1.15;padding:4px 8px}
 .punti{display:flex;align-items:center;gap:8px;font-weight:800;font-size:18px;white-space:nowrap;margin-right:auto}
 .con-tasca #app{padding-bottom:calc(92px + env(safe-area-inset-bottom))}
 .in-gioco #nota.alto{top:calc(56px + env(safe-area-inset-top));bottom:auto}
 .con-tasca #nota{bottom:calc(80px + env(safe-area-inset-bottom))}
 .difesa{display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding:1px 8px 1px 5px;border-radius:999px;background:#24405f;color:#cfe6ff;font-size:13px;font-weight:700;vertical-align:1px}
-.spesa{display:flex;flex-direction:column;gap:10px;padding:12px 0;border-top:1px solid var(--bordo)}
-.spesa button.mini{flex:none;min-width:88px}
+.spesa{display:flex;flex-direction:column;gap:10px;padding:4px 0 8px}
+.spesa button .costo{margin-left:2px}
+.tessere{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tessera{flex-direction:column;gap:5px;padding:10px 4px;min-height:104px;font-size:15px;line-height:1.15}
+.tessera[aria-pressed=true]{border-color:#fff}
+.tessera.spenta>*{opacity:.5}
+.costo{display:inline-flex;align-items:center;gap:4px;font-weight:800}
+.conto{position:absolute;left:0;right:0;bottom:0;height:5px;background:#10121a;transform-origin:left;animation:conto linear forwards}
+@keyframes conto{to{transform:scaleX(0)}}
+.tastino{flex:none;width:64px;text-align:center;font-weight:700;font-size:15px;background:var(--carta2);border:2px solid var(--bordo);border-radius:11px;padding:8px 0}
+.con-tasca .domanda{font-size:19px}
+.con-tasca .opzioni{gap:6px}
+.con-tasca .opzione{min-height:50px;padding-top:6px;padding-bottom:6px;line-height:1.25}
 .bersagli{display:flex;flex-wrap:wrap;gap:8px}
 .bersagli button{width:auto;min-height:48px;padding:6px 14px 6px 8px;gap:8px;font-size:16px;text-align:left;line-height:1.2}
 .opzione.via{opacity:.35;text-decoration:line-through}
@@ -418,6 +429,7 @@ const Gioco = (function () {
     if (a === undefined) return S.ped.some(q => q !== io && !perche(S, pub, k, q.k)) ? null : 'Nessuno si può attaccare ora';
     const q = S.ped.find(x => x.k === a);
     if (!q || q === io) return 'Scegli un avversario';
+    if (k === 'tosta' && q.att) return 'Ne ha già una in arrivo';
     if (q.nt + 1 <= q.ult + 1) return 'Attaccato da poco';
     if (k === 'tosta' && S.finale === 'rapido' && q.sp.length >= soglia(S)) return 'Sta per fare la finale';
     return null;
@@ -429,7 +441,7 @@ const Gioco = (function () {
     S.sabT = S.giro; q.ult = turno;
     if (!d) return true;
     if (d !== 'corazza') q.dif = null;
-    const torna = d === 'specchio' && k !== 'scambio' && !io.att;
+    const torna = d === 'specchio' && k !== 'scambio' && !io.att && io.nt > io.ult; // mai due turni di fila, nemmeno di rimbalzo
     if (torna) { io.att = { k, da: pub, t: io.nt + 1 }; io.ult = io.nt + 1; }
     evento(S, k, pub, q.k, { x: d, torna });
     return false;
@@ -461,6 +473,16 @@ const Gioco = (function () {
     return true;
   }
   function lancia(S, rnd) { S.dado = 1 + rnd(6); S.dest = destinazioni(S.ped[S.turno].pos, S.dado); }
+  // La domanda resta a meta' (turno saltato, giocatore tolto): si paga chi aveva indovinato e si rende la spesa a chi stava per rispondere.
+  function saldo(H) {
+    const S = H.S;
+    if (!S.salva || !['domanda', 'ruba'].includes(S.fase)) return;
+    for (const g of S.gioc) {
+      if (H.segrete[g.p] === H.giusta) { g.ind++; g.pt++; }
+      if (S.rub && S.rub.chi === g.p) g.pt += prezzo(S, 'ruba');
+      g.pt = Math.min(TASCA, g.pt);
+    }
+  }
   // Chi e' di turno ha sbagliato: se qualcuno ha i punti per rispondere al posto suo, la risposta giusta resta coperta ancora un po'.
   function giudica(H, scelta, ora) {
     const S = H.S;
@@ -567,7 +589,7 @@ const Gioco = (function () {
     const S = H.S, p = S.ped[i];
     pulisciTurno(H);
     S.turno = i; S.giro++; p.nt++;
-    if (p.att && p.att.t < p.nt) p.att = null;
+    if (p.att && p.att.k === 'dado' && p.att.t < p.nt) p.att = null; // la domanda tosta invece aspetta la prossima domanda
     if (p.dif && p.dif.k === 'corazza' && p.nt > p.dif.fino) p.dif = null;
     membroCollegato(S, p);
     if (S.finale === 'rapido' && pronto(S)) { p.pos = CENTRO; apriVoto(H, CHIAVI, 1, null); }
@@ -649,7 +671,7 @@ const Gioco = (function () {
   }
 
   function chiedi(H, cat, finale, dom, ora, rnd, mem) {
-    const S = H.S, p = S.ped[S.turno], tosta = !finale && p.att && p.att.k === 'tosta' && p.att.t === p.nt ? p.att : null;
+    const S = H.S, p = S.ped[S.turno], tosta = !finale && p.att && p.att.k === 'tosta' && p.att.t <= p.nt ? p.att : null;
     const d = pesca(H, cat, dom, rnd, mem, tosta ? 3 : S.diff), ord = [0, 1, 2, 3];
     if (tosta) { p.att = null; evento(S, 'tosta', tosta.da, p.k); }
     for (let i = 3; i > 0; i--) { const j = rnd(i + 1); [ord[i], ord[j]] = [ord[j], ord[i]]; }
@@ -722,12 +744,19 @@ const Gioco = (function () {
       if (eraDiTurno && S.fase !== 'esito') { membroCollegato(S, p); S.passo++; }
       return true;
     }
+    if (suo) saldo(H);
+    if (S.poi === p.k) S.poi = S.ped[(pi + 1) % S.ped.length].k; // si doveva riprendere da lui: si riprende da chi viene dopo
     S.ped.splice(pi, 1);
     if (suo) S.vince = null;
     else if (pi < S.turno) { S.turno--; if (S.vince !== null) S.vince--; }
     if (S.vince !== null) return true;                 // partita gia' vinta: si va alla classifica
-    if (S.ped.length < 2) { pulisciTurno(H); S.turno = 0; S.ped = []; vai(S, 'sala'); modoDaSolo(H); }
-    else if (suo) iniziaTurno(H, pi % S.ped.length);   // tocca a chi veniva dopo
+    if (S.ped.length < 2) { pulisciTurno(H); S.turno = 0; S.ped = []; S.poi = null; vai(S, 'sala'); modoDaSolo(H); }
+    else if (suo) {                                    // tocca a chi veniva dopo
+      const dopo = S.poi ? Math.max(0, S.ped.findIndex(x => x.k === S.poi)) : pi % S.ped.length, r = S.esito && S.esito.ruba, l = r && r.ok ? indicePed(S, r.p) : -1;
+      S.poi = null;
+      if (l < 0) iniziaTurno(H, dopo);
+      else { S.poi = S.ped[dopo].k; S.ped[l].t = S.ped[l].m.indexOf(r.p); iniziaTurno(H, l); } // chi ha indovinato al posto suo gioca comunque
+    }
     return true;
   }
 
@@ -868,7 +897,7 @@ const Gioco = (function () {
       case 'chiudi': pulisciTurno(H); vai(S, 'chiusa'); return true;
       case 'salta':
         if (m.passo !== S.passo || !IN_CORSO.includes(S.fase)) return false;
-        passa(H); return true;
+        saldo(H); passa(H); return true;
       case 'pausa': {                                    // il tempo si ferma; alla ripresa si restituisce tutto
         if (!!m.on === !!S.pausa || (m.on && ((!IN_CORSO.includes(S.fase) && S.fase !== 'esito') || S.vince !== null))) return false;
         S.pausa = !!m.on; H.via = null;
@@ -941,7 +970,7 @@ const Gioco = (function () {
         if (S.fase !== 'esito' || S.asp) return false;
         S.asp = true; S.scade += ASPETTA - ESITO; return true;
       case 'avanti':
-        if (S.fase !== 'esito' || !(ospite || mia === S.turno || mia === succ(S) || (S.esito.ruba && S.esito.ruba.p === pub))) return false;
+        if (S.fase !== 'esito' || !(ospite || mia === S.turno || mia === succ(S) || (S.esito.ruba && S.esito.ruba.ok && mia === indicePed(S, S.esito.ruba.p)))) return false;
         prosegui(H); return true;
     }
     return false;
@@ -1132,7 +1161,7 @@ const Gioco = (function () {
   let campioni = [], bassi = 0, bassoDa = 0;
   let fermo = false, noLib = false;
   const visto = {};
-  const topic = x => 'seispicchi/v3/' + sess.g + '/' + x;
+  const topic = x => 'seispicchi/v4/' + sess.g + '/' + x;
 
   function apriRete() {
     chiudiRete(); connessoDa = 0;
@@ -1575,9 +1604,19 @@ const Gioco = (function () {
   let foglio = null, presentato = null;
   function chiudiFoglio() { if (!foglio) return; foglio = null; $('imposta').classList.add('nascosto'); $('imposta').replaceChildren(); }
   function apriFoglio() { foglio = { scelta: null, f: null }; aggiornaFoglio(); $('imposta').classList.remove('nascosto'); $('imposta').scrollTop = 0; }
-  function compraOra(k, extra) { // prima la conferma, poi l'invio: se l'attacco viene parato l'avviso vero prende il suo posto
-    if (k === 'tosta') nota('Domanda tosta prenotata'); else if (G.SPESE[k].tipo === 'difesa') nota('Adesso hai ' + { scudo: 'lo scudo', specchio: 'lo specchio', corazza: 'la corazza' }[k]);
-    if (manda('spendi', Object.assign({ k }, extra))) chiudiFoglio();
+  function compraOra(k, extra) { // la conferma arriva solo quando la spesa si vede nello stato
+    inviata = { k, a: extra && extra.a, t: Date.now() };
+    if (manda('spendi', Object.assign({ k }, extra))) chiudiFoglio(); else inviata = null;
+    confermaSpesa();
+  }
+  let inviata = null;
+  function confermaSpesa() {
+    if (!inviata || !S) return;
+    const { k, a, t } = inviata, mia = S.ped[G.indicePed(S, io)], q = S.ped.find(x => x.k === a);
+    if (Date.now() - t > 5000) { inviata = null; return; }
+    if (k === 'tosta' ? q && q.att && q.att.da === io : mia && mia.dif && mia.dif.k === k) {
+      inviata = null; nota(k === 'tosta' ? 'Domanda tosta prenotata per ' + q.n : 'Adesso hai ' + { scudo: 'lo scudo', specchio: 'lo specchio', corazza: 'la corazza' }[k]);
+    }
   }
   function aggiornaFoglio() {
     if (!foglio) return;
@@ -1586,21 +1625,26 @@ const Gioco = (function () {
     const mia = G.indicePed(S, io), no = qui.map(k => G.perche(S, io, k)), bers = k => S.ped.filter((_, i) => i !== mia).map(q => [q, S.ped.indexOf(q), G.perche(S, io, k, q.k)]);
     const f = JSON.stringify([miei(), no, foglio.scelta, foglio.scelta && foglio.scelta !== 'compra' && bers(foglio.scelta).map(x => [x[0].n, x[2], x[0].dif]), S.ped[mia] && S.ped[mia].sp]);
     if (foglio.f === f) return; foglio.f = f;
-    const riga = (k, i) => {
-      const s = G.SPESE[k], aperta = foglio.scelta === k && !no[i];
-      return el('div', { class: 'spesa' }, el('div', { class: 'riga' }, el('div', { class: 'cresci' }, el('b', null, s.n), el('span', { class: 'nota2' }, s.d), no[i] && el('span', { class: 'nota2 vale' }, no[i])),
-        el('button', { class: 'mini' + (no[i] || aperta ? '' : ' primo'), disabled: !!no[i], 'aria-label': `${s.n}, ${puntiDi(G.prezzo(S, k))}`, onclick() {
-          if (s.tipo === 'difesa') return compraOra(k);
-          foglio.scelta = aperta ? null : k; aggiornaFoglio();
-        } }, puntiDi(G.prezzo(S, k)))),
-        aperta && el('div', { class: 'bersagli' }, k === 'compra'
-          ? G.RUOTA.filter(c => !S.ped[mia].sp.includes(c)).map(c => el('button', { style: `background:${G.CAT[c].col};color:${G.CAT[c].t};border-color:${G.CAT[c].col}`, onclick: () => compraOra(k, { c }) }, icona(c, 22), G.CAT[c].n))
-          : bers(k).map(([q, j, perche]) => el('button', { disabled: !!perche, onclick: () => compraOra(k, { a: q.k }) }, torta(q, j, 34), el('span', null, q.n, difesa(q), perche && el('span', { class: 'nota2' }, perche))))));
-    };
+    const k = foglio.scelta, i = qui.indexOf(k), s = k && G.SPESE[k];
+    const tessera = (k, i) => el('button', { class: 'tessera' + (no[i] ? ' spenta' : ''), 'aria-pressed': String(k === foglio.scelta), 'aria-label': `${G.SPESE[k].n}, ${puntiDi(G.prezzo(S, k))}`, onclick() { foglio.scelta = k; aggiornaFoglio(); } },
+      disegno(k), el('span', null, G.SPESE[k].n.replace('Compra uno spicchio', 'Uno spicchio')), costo(G.prezzo(S, k)));
+    const scheda = gruppo => s && s.tipo === gruppo && el('div', { class: 'spesa' }, el('p', null, el('b', null, s.n + '. '), s.d), no[i] ? el('p', { class: 'nota2 vale' }, no[i])
+      : k === 'compra' ? el('div', { class: 'bersagli' }, G.RUOTA.filter(c => !S.ped[mia].sp.includes(c)).map(c => el('button', { style: `background:${G.CAT[c].col};color:${G.CAT[c].t};border-color:${G.CAT[c].col}`, onclick: () => compraOra(k, { c }) }, icona(c, 22), G.CAT[c].n)))
+      : s.tipo === 'difesa' ? el('button', { class: 'primo', onclick: () => compraOra(k) }, 'Prendi', costo(G.prezzo(S, k)))
+      : el('div', { class: 'bersagli' }, bers(k).map(([q, j, perche]) => el('button', { disabled: !!perche, onclick: () => compraOra(k, { a: q.k }) }, torta(q, j, 34), el('span', null, q.n, difesa(q), perche && el('span', { class: 'nota2' }, perche))))));
     $('imposta').replaceChildren(el('div', { class: 'carta', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Salvadanaio' },
-      el('div', { class: 'riga' }, moneta(34), el('h2', { class: 'cresci' }, 'Hai ' + puntiDi(miei()))), el('div', null, qui.map(riga)),
-      el('p', { class: 'tenue piccolo' }, 'Compaiono da sole al momento giusto: ' + altre.map(k => `${G.SPESE[k].n} (${G.prezzo(S, k)})`).join(', ') + '.'),
+      el('div', { class: 'riga' }, moneta(34), el('h2', { class: 'cresci' }, 'Hai ' + puntiDi(miei()))),
+      [['attacco', 'Attacchi'], ['difesa', 'Difese'], ['aiuto', 'Aiuti']].map(([t, n]) => qui.some(k => G.SPESE[k].tipo === t) && [el('h3', null, n), el('div', { class: 'tessere' }, qui.map((k, i) => G.SPESE[k].tipo === t && tessera(k, i))), scheda(t)]),
+      el('p', { class: 'tenue piccolo' }, 'Le altre spese compaiono in basso al momento giusto.'),
       el('button', { onclick: chiudiFoglio }, 'Chiudi')));
+  }
+  const costo = n => el('span', { class: 'costo' }, moneta(18), String(n));
+  function disegno(k) {
+    const linea = (d, c) => svg('path', { d, fill: 'none', stroke: c || '#fff', 'stroke-width': 2.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+    return svg('svg', { width: 36, height: 36, viewBox: '-13 -13 26 26', 'aria-hidden': 'true' }, k === 'tosta' ? [svg('circle', { r: 11.5, fill: '#e5484d' }), svg('text', { y: 6, 'text-anchor': 'middle', 'font-size': 17, 'font-weight': 800, fill: '#fff' }, '?!')]
+      : k === 'scambio' ? [svg('circle', { r: 11.5, fill: '#e5484d' }), linea('M-6 -3H6L3 -6M6 3H-6L-3 6')]
+      : k === 'compra' ? svg('path', { d: 'M0 10L-10 -6A12 12 0 0 1 10 -6Z', fill: '#ffd23f', stroke: '#10121a', 'stroke-width': 1.4, 'stroke-linejoin': 'round' })
+      : [...stemma(24).childNodes, k === 'specchio' && linea('M4 4V0A3.5 3.5 0 0 0 -3 0V3M-5.5 .8L-3 3.5L-.5 .8'), k === 'corazza' && linea('M-4 0H4M0 -4V4')]);
   }
   // All'inizio della partita, una volta sola: come si guadagna, come si spende, dove si rilegge.
   function presenta() {
@@ -1612,7 +1656,7 @@ const Gioco = (function () {
     $('imposta').replaceChildren(el('div', { class: 'carta', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Il Salvadanaio' }, el('h2', null, 'Si gioca con il Salvadanaio'),
       el('div', { class: 'passi3' },
         el('div', null, moneta(44), el('p', null, el('b', null, 'Rispondi giusto quando tocca agli altri'), ': ogni volta guadagni 1 punto, fino a 10.')),
-        el('div', null, segno('#6db8ff', svg('g', { transform: 'scale(.8)' }, stemma(24).childNodes.length ? [...stemma(24).childNodes] : null)), el('p', null, el('b', null, 'Tocca «Spendi» in basso'), S.sab ? ': aiuti per te, attacchi agli altri, difese.' : ': sono aiuti per te.')),
+        el('div', null, el('span', { class: 'tastino' }, 'Spendi'), el('p', null, el('b', null, 'Spendili dalla barra in basso'), S.sab ? ': aiuti per te, attacchi agli altri, difese.' : ': sono aiuti per te.')),
         el('div', null, segno('#e6e9f2', scritta('?')), el('p', null, el('b', null, 'Il «?» in alto'), ' ha tutte le regole, quando vuoi.'))),
       el('button', { class: 'primo', onclick: chiudi }, 'Ho capito')));
     $('imposta').classList.remove('nascosto'); $('imposta').scrollTop = 0;
@@ -2300,9 +2344,9 @@ const Gioco = (function () {
             n >= 7 && el('span', { class: 'nota2 vale' }, 'Consigliato: si aspetta molto meno.'))),
           S.squadre && el('div', { class: 'riga' }, quante, el('button', { class: 'cresci', onclick: () => fai('opz', { mescola: true }) }, 'Rimescola'))),
         el('fieldset', null, el('legend', null, 'Mentre si aspetta'),
-          el('label', { class: 'spunta' }, altri, el('span', null, 'Rispondono anche gli altri', el('span', { class: 'nota2' }, 'In segreto, mentre pensa chi è di turno, e possono cambiare idea finché non risponde. Non dà spicchi e non cambia i turni.'),
+          el('label', { class: 'spunta' }, altri, el('span', null, 'Rispondono anche gli altri', el('span', { class: 'nota2' }, 'In segreto, sul proprio telefono. Non dà spicchi.'),
             q >= 6 && el('span', { class: 'nota2 vale' }, 'Consigliato: siete in tanti.'))),
-          el('label', { class: 'spunta' }, salva, el('span', null, 'Salvadanaio', el('span', { class: 'nota2' }, 'Chi risponde giusto fuori turno guadagna punti da spendere in aiuti, attacchi e difese.'))),
+          el('label', { class: 'spunta' }, salva, el('span', null, 'Salvadanaio', el('span', { class: 'nota2' }, 'Chi risponde giusto fuori turno guadagna punti da spendere.'))),
           S.salva && el('label', { class: 'spunta' }, sab, el('span', null, 'Anche attacchi e difese', el('span', { class: 'nota2' }, 'Se lo spegni restano solo gli aiuti.')))),
         !nDom && el('p', { class: 'male' }, 'Le domande non si sono caricate. Ricarica la pagina.'),
         el('button', { class: 'primo', disabled: q < 2 || !nDom, onclick: () => fai('avvia') },
@@ -2610,11 +2654,12 @@ const Gioco = (function () {
     document.body.classList.toggle('con-tasca', S.salva && mia >= 0);
     // in mezzo alla barra la sola spesa utile in questo momento: sempre visibile, lontana dalle risposte
     const utile = S.salva && mia >= 0 && !via && ['meta', 'ruba', 'dado'].find(k => G.perche(S, io, k) === null);
-    zona('tasca', [S.salva, mia >= 0, miei(), utile, S.pausa], () => S.salva && mia >= 0 && el('div', { class: 'riga' },
+    const negozio = S.sab || S.modo === 'classica', resta = utile && utile !== 'meta' ? Math.max(0, S.scade - oraHost()) : 0;
+    zona('tasca', [S.salva, mia >= 0, miei(), utile, S.pausa, negozio, utile && S.passo], () => S.salva && mia >= 0 && el('div', { class: 'riga' },
       el('span', { class: 'punti', 'aria-label': 'Salvadanaio: ' + puntiDi(miei()) }, moneta(28), utile ? String(miei()) : puntiDi(miei())),
-      utile && el('button', { class: 'cresci primo', onclick: () => manda('spendi', { k: utile }) }, `${G.SPESE[utile].n} · ${G.prezzo(S, utile)}`),
-      el('button', { disabled: S.pausa, onclick: apriFoglio }, 'Spendi')));
-    presenta(); aggiornaFoglio();
+      utile && el('button', { class: 'cresci primo', onclick: () => manda('spendi', { k: utile }) }, G.SPESE[utile].n, costo(G.prezzo(S, utile)), resta > 0 && el('i', { class: 'conto', style: `animation-duration:${resta}ms` })),
+      negozio && el('button', { disabled: S.pausa, onclick: apriFoglio }, 'Spendi')));
+    presenta(); aggiornaFoglio(); confermaSpesa();
     battiTempo(); richiama();
   }
 
@@ -2791,8 +2836,8 @@ const Gioco = (function () {
     s.textContent = S.legge ? 'Ascolta' : String(sec);
     s.classList.toggle('male', resta < 8000);
     $('barra').style.transform = `scaleX(${resta / G.TEMPO})`;
-    if (resta === 0) app.querySelectorAll('button.opzione').forEach(b => { b.disabled = true; });
-    else if (!bloccato()) app.querySelectorAll('button.opzione').forEach(b => { b.disabled = false; });
+    if (resta === 0) app.querySelectorAll('button.opzione:not(.via)').forEach(b => { b.disabled = true; });
+    else if (!bloccato()) app.querySelectorAll('button.opzione:not(.via)').forEach(b => { b.disabled = false; });
   }
   function avvisa() {
     const ora = Date.now(); let t = '';
