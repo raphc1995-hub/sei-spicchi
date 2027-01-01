@@ -1078,6 +1078,11 @@ const Gioco = (function () {
     else if (prima.fase === 'domanda' && S.fase === 'esito') {
       const d = (window.DOMANDE || []).find(x => x.c === S.dom.c && x.q === S.dom.q), l = di(S.dom.c).l, v = l[d ? d.d : 2] = l[d ? d.d : 2] || [0, 0];
       v[1]++; if (S.esito.ok) v[0]++;
+      if (d) { // per domanda: [giuste, date], contando chi era di turno e chi ha risposto in segreto
+        const tutte = LS.json('ss.contiDom') || {}, q = (tutte[d.c] = tutte[d.c] || {}), k = G.chiave(d).slice(0, 7), w = q[k] = q[k] || [0, 0];
+        w[1] += 1 + S.esito.altri.length; w[0] += (S.esito.ok ? 1 : 0) + S.esito.altri.filter(x => x.i === S.esito.giusta).length;
+        LS.set('ss.contiDom', JSON.stringify(tutte));
+      }
     } else return;
     LS.set('ss.conti', JSON.stringify(c));
   }
@@ -1085,17 +1090,17 @@ const Gioco = (function () {
   // Restano fermi sul broker HiveMQ (l'altro non conserva) finche' il raccoglitore su GitHub li copia nel ramo «dati».
   // Sono totali, non differenze: se un invio si perde, il successivo rimedia.
   async function inviaConti() {
-    const testo = LS.get('ss.conti'), inv = LS.json('ss.contiInv') || {};
+    const testo = LS.get('ss.conti'), inv = LS.json('ss.contiInv') || {}, perDom = LS.json('ss.contiDom') || {};
     if (!testo || !location.hostname.endsWith('github.io') || (inv.testo === testo && Date.now() - inv.t < 20 * 3600e3)) return;
     try { await carica('mqtt'); } catch { return; }
     let id = LS.get('ss.contiId'); if (!id) LS.set('ss.contiId', id = casuale(12));
     try {
       const c = mqtt.connect(BROKER[1], opzioni({ reconnectPeriod: 0 })), basta = () => { try { c.end(true); } catch { } }, tempo = setTimeout(basta, 15000);
       c.on('error', () => { });
-      c.on('connect', () => c.publish('seispicchi/v3/conti/' + id, JSON.stringify({ v: 1, c: JSON.parse(testo) }), { qos: 1, retain: true }, e => {
-        if (!e) LS.set('ss.contiInv', JSON.stringify({ testo, t: Date.now() }));
-        clearTimeout(tempo); basta();
-      }));
+      const manda = (dove, cosa) => new Promise((si, no) => c.publish(dove, JSON.stringify(cosa), { qos: 1, retain: true }, e => e ? no(e) : si()));
+      c.on('connect', () => Promise.all([manda('seispicchi/v3/conti/' + id, { v: 1, c: JSON.parse(testo) }),
+        ...G.CHIAVI.filter(k => perDom[k]).map(k => manda(`seispicchi/v3/dom/${id}/${k}`, { v: 1, d: perDom[k] }))])
+        .then(() => LS.set('ss.contiInv', JSON.stringify({ testo, t: Date.now() })), () => { }).then(() => { clearTimeout(tempo); basta(); }));
     } catch { }
   }
   setTimeout(inviaConti, 5000);
@@ -1686,7 +1691,7 @@ const Gioco = (function () {
       interruttore('opz', 'Legge anche le quattro risposte', 'Solo con la voce del telefono: le registrazioni leggono la domanda.'),
       el('button', { onclick: () => { sbloccaAudio(); suona('giusto'); if (vuoleVoce() && !(S && S.fase === 'domanda')) setTimeout(() => leggi((window.DOMANDE && window.DOMANDE[0] || {}).q || 'Questa è la voce che legge le domande.', []), 500); } }, 'Prova'),
       el('p', { class: 'tenue piccolo' }, 'Se non senti niente alza il volume del telefono; su iPhone controlla anche il tasto silenzioso.'),
-      el('p', { class: 'tenue piccolo' }, 'Per migliorare le domande, il telefono di chi ospita invia in forma anonima quali categorie si scelgono e quante risposte sono giuste. Nessun nome.'),
+      el('p', { class: 'tenue piccolo' }, 'Per migliorare le domande, il telefono di chi ospita invia in forma anonima quali categorie si scelgono e quante risposte giuste riceve ogni domanda. Nessun nome.'),
       el('button', { class: 'primo', onclick: chiudi }, 'Chiudi')));
     fuori.classList.remove('nascosto'); document.addEventListener('keydown', esc); testa.focus();
   }
