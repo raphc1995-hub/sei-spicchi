@@ -1195,13 +1195,51 @@ const Gioco = (function () {
     return true;
   }
 
+  /* ---------- avversari finti («Prova da solo») ----------
+     H.finti: impronta -> quante ne sa su cento. Scelgono qui, ma giocano passando da azione() come chiunque altro.
+     Restituisce la prossima mossa e fra quanti millisecondi farla (q: contati da quando parte il tempo della domanda), o null. */
+  const NOMI_FINTI = ['Ada', 'Ugo', 'Ida', 'Leo', 'Mia', 'Pio', 'Zoe', 'Teo', 'Eva'];
+  function aggiungiFinto(H, rnd) {
+    const S = H.S;
+    if (!H.finti || S.fase !== 'sala' || S.gioc.length >= MAXG) return false;
+    const nome = NOMI_FINTI.map(n => n + ' Robot').find(n => !S.gioc.some(g => g.n === n)) || 'Robot';
+    let pub; do pub = 'finto' + rnd(1e9); while (indice(S, pub) >= 0);
+    const liberi = Array.from({ length: ANIMALI }, (_, i) => i + 1).filter(a => animaleLibero(S, a, pub));
+    if (!entra(H, pub, { n: nome, a: liberi.length ? liberi[rnd(liberi.length)] : 0 })) return false;
+    H.finti[pub] = [45, 60, 75][rnd(3)];
+    return true;
+  }
+  function mossaFinta(H, pub, rnd) {
+    const S = H.S, mia = indicePed(S, pub), tocca = pub === attivo(S), p = S.ped[S.turno], uno = a => a[rnd(a.length)];
+    if (mia < 0 || S.pausa) return null;
+    if (S.fase === 'categoria' && S.cat.fin) return mia === S.turno || S.risp.includes(pub) ? null : { fra: 2500 + rnd(6000), m: { t: 'categoria', c: uno(S.cat.opz) } };
+    if (S.fase === 'domanda' && (S.detta === null || !tocca)) {
+      if (!tocca && (!S.altri || mia === S.turno || S.risp.includes(pub))) return null;
+      const via = tocca && S.dom.via || [], sbagli = [0, 1, 2, 3].filter(i => i !== H.giusta && !via.includes(i));
+      if (tocca && perche(S, pub, 'meta') === null && !rnd(3)) return { q: true, fra: 2000 + rnd(2000), m: { t: 'spendi', k: 'meta' } };
+      return { q: true, fra: 3500 + rnd(tocca ? 8000 : 6000), m: { t: tocca ? 'rispondi' : 'segreta', i: rnd(100) < H.finti[pub] ? H.giusta : uno(sbagli) } };
+    }
+    if (!tocca) return null;
+    if (S.fase === 'categoria') { const m = CHIAVI.filter(c => !p.sp.includes(c)); return { fra: 2000 + rnd(2000), m: { t: 'categoria', c: uno(m.length ? m : CHIAVI) } }; }
+    if (S.fase === 'tira') {
+      const utili = [1, 2, 3, 4, 5, 6].filter(d => { const r = raggiunge(S, d); return r.centro || r.c.length; });
+      if (utili.length && perche(S, pub, 'scegli') === null && rnd(3)) return { fra: 3000 + rnd(1500), m: { t: 'spendi', k: 'scegli', d: uno(utili) } };
+      return { fra: 2500 + rnd(1500), m: { t: 'tira' } };
+    }
+    if (S.fase === 'muovi') {
+      const d = S.dest, buone = pronto(S) ? d.filter(a => a === CENTRO) : d.filter(a => spicchioInPalio(S, p, a));
+      return { fra: 2500 + rnd(1500), m: { t: 'muovi', a: buone.length ? uno(buone) : d.includes(S.gir.cas) ? S.gir.cas : uno(d) } };
+    }
+    return null;
+  }
+
   function classifica(S) {
     return S.ped.map((g, i) => ({ g, i })).sort((a, b) =>
       (b.i === S.vince) - (a.i === S.vince) || b.g.sp.length - a.g.sp.length || b.g.ok - a.g.ok || a.i - b.i);
   }
 
   return { TASCA, PREMI, FRASI, haVinto, APRE, chiusura, raggiunge, SPESE, spese, prezzo, perche, ANIMALI, CAT, CHIAVI, COLORI, SQUADRE, RUOTA, CASELLE, VICINI, N, CENTRO, MAXG, MAXNOME, TEMPO, LETTURA, VOTO, impronta, pulisciNome, chiave, valide, GRADI, percorso, cammino, soglia,
-    pronto, indice, indicePed, attivo, acceso, succ, quantePedine, spicchioInPalio, destinazioni, statoValido, durata, crea, azione, sostituisci, batti, classifica };
+    pronto, indice, indicePed, attivo, acceso, succ, quantePedine, spicchioInPalio, destinazioni, statoValido, durata, crea, azione, sostituisci, batti, classifica, aggiungiFinto, mossaFinta };
 })();
 </script>
 
@@ -1372,6 +1410,7 @@ const Gioco = (function () {
 
   function apriRete() {
     chiudiRete(); connessoDa = 0;
+    if (sess.prova) return;                        // «Prova da solo»: tutto resta su questo dispositivo
     const c = net = mqtt.connect(BROKER[sess.b], opzioni());
     c.on('connect', () => {
       if (c !== net) return;
@@ -1480,6 +1519,7 @@ const Gioco = (function () {
   // sc = scelta, off = volte in cui si poteva scegliere (solo se c'erano almeno due categorie), l = livello: [giuste, fatte].
   const sceltaVera = (prima, pos) => nuovoEvento(prima) && S.ev.k === 'casella' ? S.ev.cas : pos; // il passaggio sposta la pedina dopo la scelta
   function conta(prima) {
+    if (H.finti) return;                           // le partite di prova non entrano nei conteggi
     if (!prima || S.passo <= prima.passo || !prima.ped.length || !S.ped.length) return;
     const c = LS.json('ss.conti') || {}, di = k => c[k] = c[k] || { sc: 0, off: 0, l: {} };
     const segna = (offerte, scelta) => { if (offerte.length > 1) { offerte.forEach(k => di(k).off++); if (scelta) di(scelta).sc++; } };
@@ -1539,12 +1579,35 @@ const Gioco = (function () {
     H.leggo = potraLeggere();
     let cambiato = G.batti(H, ora, window.DOMANDE, rnd, memoria());
     for (const g of H.S.gioc) {
-      const on = g.p === H.host || ora - (visto[g.p] || (visto[g.p] = g.on ? ora : ora - 25000)) < 25000;
+      const on = g.p === H.host || (H.finti && g.p in H.finti) || ora - (visto[g.p] || (visto[g.p] = g.on ? ora : ora - 25000)) < 25000;
       if (on !== g.on) { g.on = on; cambiato = true; }
     }
     if (G.sostituisci(H)) cambiato = true;
     if (cambiato) salvaEPubblica();
     else if (ora - vivoSalvato > 1000) { vivoSalvato = ora; LS.set(kV(sess.g), String(ora)); }
+  }
+
+  /* ---------- avversari finti: giocano nella pagina di chi prova ---------- */
+  let pianoFinti = { passo: -1, di: {} };
+  function giocaFinti() {
+    if (!sess.prova || fermo || !giocaAncora(H.S) || H.S.pausa || !ancoraMio()) { pianoFinti.passo = -1; return; }
+    const ora = Date.now();
+    if (pianoFinti.passo !== H.S.passo) {
+      pianoFinti = { passo: H.S.passo, di: {} };
+      if (H.S.fase === 'esito') for (const p in H.finti) if (!rnd(4)) setTimeout(() => { if (sess && sess.prova && !fermo) diffondiFaccia(p, rnd(4)); }, 1500 + rnd(3000));
+    }
+    for (const p in H.finti) {
+      const S0 = H.S, x = pianoFinti.di[p] = pianoFinti.di[p] || { da: ora, v: G.mossaFinta(H, p, rnd) };
+      if (!x.v) continue;
+      // con la voce che legge si aspetta la fine; se chi e' di turno ha gia' risposto ci si sbriga
+      let quando = (x.v.q ? Math.max(x.da, S0.scade - G.TEMPO) : x.da) + x.v.fra;
+      if (x.v.q && S0.legge) continue;
+      if (x.v.q && S0.detta !== null) quando = Math.min(quando, S0.detta + 500 + x.v.fra % 2000);
+      if (ora < quando) continue;
+      delete pianoFinti.di[p];
+      if (agisci(p, Object.assign({ passo: S0.passo }, x.v.m))) salvaEPubblica();
+      return;                                      // una mossa per volta
+    }
   }
 
   /* ---------- intenzioni ---------- */
@@ -2425,7 +2488,7 @@ const Gioco = (function () {
 
   let inCollegamento = false;
   async function collegati() {
-    if (inCollegamento) return;
+    if (inCollegamento || sess.prova) return;
     inCollegamento = true;
     await insisti('mqtt', Infinity, () => { noLib = true; ridisegna(); });
     inCollegamento = false; noLib = false;
@@ -2433,10 +2496,10 @@ const Gioco = (function () {
   }
 
   function apriComeHost(rec) {
-    H = rec; sess = { g: H.code, b: H.b, host: true }; staccatoDa = Date.now(); riprendiGruppo(); // l'attesa si conta da qui, non dall'apertura della pagina
+    H = rec; sess = { g: H.code, b: H.b, host: true, prova: !!H.finti }; staccatoDa = Date.now(); riprendiGruppo(); // l'attesa si conta da qui, non dall'apertura della pagina
     LS.set(kI(sess.g), istanza);
     H.vivo = Number(LS.get(kV(sess.g))) || H.vivo;
-    LS.set('ss.ultima', JSON.stringify({ g: sess.g, b: sess.b, t: Date.now() }));
+    if (!sess.prova) LS.set('ss.ultima', JSON.stringify({ g: sess.g, b: sess.b, t: Date.now() }));
     S = JSON.parse(JSON.stringify(H.S));
     battito();
     if (H.S.legge && agisci(io, { t: 'letta' })) salvaEPubblica(); // la pagina si era chiusa a meta' lettura: la voce non riprende, parte il tempo
@@ -2454,6 +2517,18 @@ const Gioco = (function () {
     rec.vivo = Date.now();
     LS.set(kH(code), JSON.stringify(rec)); LS.set(kV(code), String(rec.vivo));
     history.replaceState(null, '', '?g=' + code + '&b=' + b);
+    apriComeHost(rec);
+  }
+
+  // Da solo, senza rete: una partita vera contro avversari finti.
+  function creaProva(nome, col) {
+    const code = casuale(10);
+    idPartita(code);
+    const rec = G.crea({ code, b: 1, pub: io, nome, col, ani: modulo.ani });
+    rec.vivo = Date.now(); rec.finti = {};
+    G.aggiungiFinto(rec, rnd); G.aggiungiFinto(rec, rnd);
+    LS.set(kH(code), JSON.stringify(rec)); LS.set(kV(code), String(rec.vivo));
+    history.replaceState(null, '', '?g=' + code + '&b=1');
     apriComeHost(rec);
   }
 
@@ -2606,7 +2681,7 @@ const Gioco = (function () {
 
   /* modulo nome e colore, usato per creare, entrare e correggere */
   let modulo = null;
-  function schermoModulo(chiave, titolo, sotto, testoBottone, invio, sopra, annulla) {
+  function schermoModulo(chiave, titolo, sotto, testoBottone, invio, sopra, annulla, altro) {
     if (apriSchermo(chiave)) {
       const gia = S && S.gioc[G.indice(S, io)];
       modulo = { col: gia ? gia.c : Number(LS.get('ss.col') ?? rnd(10)), ani: gia ? gia.a || 0 : Number(LS.get('ss.ani')) || 0, occupato: null };
@@ -2621,19 +2696,20 @@ const Gioco = (function () {
       nome.addEventListener('input', modulo.lettera);
       modulo.animali = [el('button', { type: 'button', role: 'radio', 'aria-label': 'Iniziale del nome', onclick() { modulo.ani = 0; aggiornaColori(); } }, lettera),
         ...ANIMALI.map(([n], i) => el('button', { type: 'button', role: 'radio', 'aria-label': n, title: n, onclick() { modulo.ani = i + 1; aggiornaColori(); } }, svg('svg', { width: 34, height: 34, viewBox: '-12.5 -12.5 25 25', 'aria-hidden': 'true' }, animale(i + 1))))];
-      const form = el('form', { class: 'carta', onsubmit(e) {
-        e.preventDefault();
+      const manda = come => {
         if (modulo.occupato) return;
         const n = G.pulisciNome(nome.value);
         if (!n) { nota('Scrivi il tuo nome'); nome.focus(); return; }
         LS.set('ss.nome', n); LS.set('ss.col', String(modulo.col)); LS.set('ss.ani', String(modulo.ani));
-        invio(n, modulo.col, t => { modulo.occupato = t; aggiornaColori(); });
-      } },
+        come(n, modulo.col, t => { modulo.occupato = t; aggiornaColori(); });
+      };
+      const form = el('form', { class: 'carta', onsubmit(e) { e.preventDefault(); manda(invio); } },
         el('h2', null, titolo), sotto && el('p', { class: 'tenue' }, sotto),
         el('label', null, 'Il tuo nome', nome),
         el('fieldset', null, el('legend', null, 'Il tuo colore'), el('div', { class: 'colori', role: 'radiogroup' }, modulo.colori)),
         el('fieldset', null, el('legend', null, 'Sulla tua pedina'), el('div', { class: 'colori animali', role: 'radiogroup' }, modulo.animali)),
-        modulo.bott, annulla && el('button', { type: 'button', onclick: annulla }, 'Annulla'));
+        modulo.bott, altro && [el('button', { type: 'button', onclick: () => manda(altro[1]) }, altro[0]), el('p', { class: 'tenue piccolo' }, altro[2])],
+        annulla && el('button', { type: 'button', onclick: annulla }, 'Annulla'));
       app.append(marchio(), ...(sopra || []), form);
     }
     aggiornaColori();
@@ -2701,7 +2777,8 @@ const Gioco = (function () {
     const u = LS.json('ss.ultima');
     const sopra = [el('p', { class: 'guida', style: 'text-align:center' }, 'Il quiz da tavola, ognuno dal suo telefono. Da 2 a 10 giocatori.')];
     if (u && u.g && ((LS.json(kH(u.g)) || {}).S || {}).v === 4) sopra.push(el('a', { class: 'bottone', href: base() + '?g=' + u.g + '&b=' + u.b }, 'Riprendi l\'ultima partita'));
-    schermoModulo('home', 'Crea una partita', 'Tu ospiti: tieni la pagina aperta fino alla fine. Gli altri entrano con un link.', 'Crea la partita', creaPartita, sopra);
+    schermoModulo('home', 'Crea una partita', 'Tu ospiti: tieni la pagina aperta fino alla fine. Gli altri entrano con un link.', 'Crea la partita', creaPartita, sopra, null,
+      ['Prova da solo', creaProva, 'Contro avversari finti, su questo dispositivo: per provare il gioco o imparare le regole.']);
   }
 
   async function copia() {
@@ -2755,7 +2832,9 @@ const Gioco = (function () {
     apriSchermo('sala', 'testa', 'invito', 'elenco', 'comandi', 'tasca');
     const ospite = sess.host, n = S.gioc.length, q = G.quantePedine(S);
     zona('testa', 0, () => el('h1', null, 'Spicchiamma'));
-    zona('invito', 0, () => el('section', { class: 'carta' }, el('h2', null, 'Invita gli altri'),
+    zona('invito', sess.prova ? n : 0, () => sess.prova ? el('section', { class: 'carta' }, el('h2', null, 'Prova da solo'),
+      el('p', { class: 'tenue' }, 'Gli avversari sono finti: tirano, rispondono e votano da soli. Nessun altro può entrare e la partita non conta nelle statistiche.'),
+      el('button', { disabled: n >= G.MAXG, onclick: () => { if (ancoraMio() && G.aggiungiFinto(H, rnd)) salvaEPubblica(); } }, 'Aggiungi un avversario finto')) : el('section', { class: 'carta' }, el('h2', null, 'Invita gli altri'),
       el('p', { class: 'tenue' }, 'Inquadrano il codice con la fotocamera, oppure aprono il link.'), invito(true)));
     zona('elenco', [S.gioc.map(g => [g.p, g.n, g.c, g.on, S.squadre && g.sq]), S.squadre && S.nsq], () => {
       const riga = (g, i) => el('li', { class: g.on ? '' : 'via' }, gettone(g, i),
@@ -2807,7 +2886,7 @@ const Gioco = (function () {
             q >= 6 && el('span', { class: 'nota2 vale' }, 'Consigliato: siete in tanti.'))),
           el('label', { class: 'spunta' }, salva, el('span', null, 'Salvadanaio', el('span', { class: 'nota2' }, 'Chi risponde giusto fuori turno guadagna punti da spendere.')))))),
         !nDom && el('p', { class: 'male' }, 'Le domande non si sono caricate. Ricarica la pagina.'),
-        cambia, el('p', { class: 'tenue piccolo' }, 'Tieni aperta questa pagina: il gioco passa dal tuo telefono.'));
+        cambia, el('p', { class: 'tenue piccolo' }, sess.prova ? 'Se chiudi questa pagina la prova si ferma.' : 'Tieni aperta questa pagina: il gioco passa dal tuo telefono.'));
     });
     // il tasto d'inizio resta in basso, sempre in vista
     document.body.classList.toggle('con-tasca', ospite);
@@ -3321,7 +3400,7 @@ const Gioco = (function () {
         cambio && el('button', { onclick: () => fai('compagno') }, 'Fai giocare un compagno'),
         saltabile && el('button', { onclick: () => { if (confirm('Saltare il turno di ' + p.n + '?')) fai('salta', null, true); } }, 'Salta il turno di ' + p.n),
         S.gioc.filter(x => x.p !== S.host).map(x => el('button', { onclick: () => togliInGioco(x) }, `Togli ${x.n} dalla partita`)),
-        invito(false),
+        !sess.prova && invito(false),
         el('button', { onclick: () => { if (confirm('Concludere adesso? Si va alla classifica con gli spicchi presi finora.')) fai('concludi', null, true); } }, 'Concludi e vedi la classifica'),
         el('button', { onclick: () => { if (confirm('Tornare alla sala? La partita in corso si perde. I giocatori restano dentro.')) fai('sala', null, true); } }, 'Torna alla sala'),
         chiudiBottone())));
@@ -3402,7 +3481,7 @@ const Gioco = (function () {
     const ora = Date.now(); let t = '';
     if (sess && !fermo && !(S && S.fase === 'chiusa')) {
       if (noLib) t = 'La rete non risponde. Controlla la connessione: riprovo da solo.';
-      else if (!collegato && ora - staccatoDa > 5000) t = 'La rete non risponde. Riprovo da solo, non chiudere la pagina.';
+      else if (!sess.prova && !collegato && ora - staccatoDa > 5000) t = 'La rete non risponde. Riprovo da solo, non chiudere la pagina.';
       else if (!sess.host && S && ora - Math.max(ultimoHost, ascoltoDa) > 25000) t = 'Chi ospita non è collegato. Si riprende quando riapre la pagina.';
     }
     if ($('avviso').textContent !== t) $('avviso').textContent = t;
@@ -3411,7 +3490,7 @@ const Gioco = (function () {
   setInterval(() => {
     cima();
     if (!sess || fermo) return;
-    battito(); sentinella(); avvisa(); fineCammino(); battiTempo(); richiama();
+    battito(); giocaFinti(); if (!sess.prova) sentinella(); avvisa(); fineCammino(); battiTempo(); richiama();
     if ((segreta && S && S.fase === 'domanda') || (votata && siVota())) ridisegna();     // una risposta segreta persa si puo' rifare
     if ((attesa && !bloccato()) || entrataDa || !S) { if (attesa && !bloccato()) attesa = null; ridisegna(); }
   }, 300);
