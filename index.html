@@ -2812,7 +2812,7 @@ const Gioco = (function () {
       svg: svg('svg', { class: 'tabellone', viewBox: `-180 ${-SU} ${LATO} ${ALTO}`, role: 'group', 'aria-label': 'Tabellone' }, celle, scritte, stella, decide, scelta, mistero, traccia, pedine, facce, mete) };
     dita(tab.svg);
     tab.svg.addEventListener('click', ev => { if (!ev.target.closest('.numero')) toccaCasella(ev); else chiudiBolla(); });
-    tab.tasto = el('button', { class: 'mini nascosto', onclick() { tab.mano = { passo: S.passo, v: INTERA }; inquadra(); } }, 'Tutto il tabellone');
+    tab.tasto = el('button', { class: 'mini nascosto', onclick() { tab.mano = { passo: S.passo, v: null }; inquadra(); } }, 'Tutto il tabellone');
     tab.aiuto = el('span', { class: 'tenue piccolo' }, matchMedia('(pointer:coarse)').matches ? 'Ingrandisci con due dita' : '');
     zone.vista.e.append(tab.tasto, tab.aiuto);
     return tab.svg;
@@ -2973,23 +2973,38 @@ const Gioco = (function () {
      Decide da sola: a inizio turno sulla pedina di turno, poi larga quanto serve per le destinazioni, poi dietro
      alla pedina che cammina, poi intera. Due dita o il tasto la fissano fino al passo successivo della partita. */
   const INTERA = { x: 0, y: (GIU - SU) / 2, z: 1 }, VICINO = 2, MASSIMO = 4;
+  // Su uno schermo basso la barra copre il fondo del tabellone: parteLibera = quanta parte della sua altezza resta in vista a pagina non scorsa.
+  let parteLibera = 1;
+  function misuraParte() {
+    const q = tab.svg.getBoundingClientRect(), t = $('z-tasca').getBoundingClientRect();
+    if (!q.height) return;                               // durante la domanda il tabellone riposa
+    const coperto = t.height > 0 && t.left < q.right && getComputedStyle(zone.tab.e).position !== 'fixed'; // di fianco la barra non lo copre
+    const k = coperto ? Math.max(.5, Math.min(1, (document.documentElement.clientHeight - t.height - q.top - scrollY) / q.height)) : 1;
+    if (Math.abs(k - parteLibera) > .004) { parteLibera = k; inquadra(); }
+  }
+  addEventListener('resize', () => { if (tab && S && S.ped.length && schermo === 'gioco') misuraParte(); });
+  const sottoBarra = z => ALTO * (1 - parteLibera) / z;  // la parte coperta, nelle misure del tabellone
+  // il tabellone intero si rimpicciolisce quel poco che serve per stare sopra alla barra; se servisse troppo, resta grande e si scorre
+  const tutta = () => { const z = parteLibera >= .75 ? parteLibera : 1; return z === 1 ? INTERA : { x: 0, y: ALTO / 2 / z - SU, z }; };
   function limita({ x, y, z }) {
     z = Math.max(1, Math.min(MASSIMO, z));
     const a = LATO / 2 / z, b = ALTO / 2 / z;
-    return { x: Math.max(a - LATO / 2, Math.min(LATO / 2 - a, x)), y: Math.max(b - SU, Math.min(GIU - b, y)), z };
+    return { x: Math.max(a - LATO / 2, Math.min(LATO / 2 - a, x)), y: Math.max(b - SU, Math.min(GIU - b + sottoBarra(z), y)), z };
   }
+  const centra = (x, y, z) => limita({ x, y: y + sottoBarra(z) / 2, z }); // al centro di quello che si vede davvero
   function mira() {
-    if (tab.mano && tab.mano.passo === S.passo) return tab.mano.v;
+    if (tab.mano && tab.mano.passo === S.passo) return tab.mano.v || tutta();
     const p = S.ped[S.turno], e = tab.ped[p.k];
-    if (inCammino()) return limita({ x: e.qui[0], y: e.qui[1] - 12, z: VICINO });
+    if (inCammino()) return centra(e.qui[0], e.qui[1] - 12, VICINO);
     if (S.fase === 'muovi' && S.dest) {
       const [x, y, hx, hy] = e.dove, q = e.r * 1.2 + 3;    // tutte le destinazioni col loro cerchio da toccare, piu' la pedina
       const box = [...S.dest.map(a => { const l = luogo(a); return [l.x, l.y, 20]; }), [x, y, 4], [x + hx, y + hy, q]];
       const x0 = Math.min(...box.map(b => b[0] - b[2])), x1 = Math.max(...box.map(b => b[0] + b[2])), y0 = Math.min(...box.map(b => b[1] - b[2])), y1 = Math.max(...box.map(b => b[1] + b[2]));
-      return limita({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: Math.min(VICINO, LATO / (x1 - x0), ALTO / (y1 - y0)) });
+      const z = Math.min(VICINO, LATO / (x1 - x0), ALTO * parteLibera / (y1 - y0));
+      return z < 1.02 ? tutta() : centra((x0 + x1) / 2, (y0 + y1) / 2, z);
     }
     const inizio = S.fase === 'tira' ? !S.ri : S.fase === 'categoria' && S.cat.fin && S.finale === 'rapido';
-    return inizio ? limita({ x: e.dove[0], y: e.dove[1] - 12, z: VICINO }) : INTERA;
+    return inizio ? centra(e.dove[0], e.dove[1] - 12, VICINO) : tutta();
   }
   function mostra(t, v) {
     t.vista = v;
@@ -3144,7 +3159,7 @@ const Gioco = (function () {
         esito && posso && el('button', { class: 'cresci primo', disabled: blocco, onclick: () => fai('avanti') }, S.vince !== null ? 'Classifica' : 'Avanti'),
         mostra1 && el('button', { class: 'cresci' + (no ? '' : ' primo'), disabled: !!no || blocco, onclick: () => { if (utile === 'scegli') { facceDa = S.passo; ridisegna(); scrollTo(0, 0); } else manda('spendi', { k: utile }); } },
           el('span', null, G.SPESE[utile].n, no && el('span', { class: 'nota2' }, no)), costo(G.prezzo(S, utile)))]));
-    visi(); segnaAttesa(); mettiFacce();
+    misuraParte(); visi(); segnaAttesa(); mettiFacce();
     presenta();
     battiTempo(); richiama();
   }
