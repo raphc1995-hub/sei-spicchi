@@ -1767,7 +1767,7 @@ const Gioco = (function () {
     const era = g => { const x = prima.gioc.find(y => y.p === g.p); return !!x && x.s.ser > 2; };
     corone = { passo: S.passo, su: S.gioc.filter(g => g.s.ser > 2 && !era(g)).map(g => g.p), giu: S.gioc.filter(g => g.s.ser < 3 && era(g)).map(g => g.p) };
   }
-  const coronaDi = g => corone.passo === S.passo && corone.su.includes(g.p) ? 'nuova' : corone.passo === S.passo && corone.giu.includes(g.p) ? 'caduta' : g.s.ser > 2 ? 'si' : '';
+  const coronaDi = g => finita() ? reggeCorona(g) ? 'si' : '' : corone.passo === S.passo && corone.su.includes(g.p) ? 'nuova' : corone.passo === S.passo && corone.giu.includes(g.p) ? 'caduta' : g.s.ser > 2 ? 'si' : '';
   // I miei punti volano dalla risposta giusta al salvadanaio, sopra a tutto, senza spostare niente.
   function monetaVola(pt) {
     const da = document.querySelector('.opzione.giusta .lettera'), a = document.querySelector('#z-tasca .punti svg'), passo = S.passo;
@@ -2521,7 +2521,7 @@ const Gioco = (function () {
     [[-10.6, -4.4], [0, -7.6], [10.6, -4.4]].map(([cx, cy]) => svg('circle', { cx, cy, r: 1.7, fill: '#ffef9f', stroke: NERO, 'stroke-width': .9 })), svg('path', { d: 'M-7.6 3.4H7.6', stroke: '#c98f12', 'stroke-width': 1.5 }), svg('circle', { cy: 3.4, r: 1.5, fill: '#e5484d' }));
   // Una persona (o una pedina) in un tondo. o = { lato, umore, corona: '' | 'si' | 'nuova' | 'caduta', cl }
   function figura(g, i, o = {}) {
-    const c = G.COLORI[g.c], u = o.umore || '', corona = o.corona === undefined ? g.s && g.s.ser > 2 ? 'si' : '' : o.corona, s = g.a ? '' : o.sigla || sigle(S.gioc)[i];
+    const c = G.COLORI[g.c], u = o.umore || '', corona = o.corona === undefined ? reggeCorona(g) ? 'si' : '' : o.corona, s = g.a ? '' : o.sigla || sigle(S.gioc)[i];
     const su = u === 'giusta' ? 4 : 0, dentro = [g.a ? animale(g.a) : svg('text', { y: (s.length > 1 ? 5 : 6.4) + su, 'text-anchor': 'middle', 'font-size': (s.length > 1 ? 14 : 18) - su, 'font-weight': 800, fill: c[2] }, s), umoreSulMuso(g.a, u)], pelle = g.a ? OCCHI[g.a][3] : c[1];
     return el('span', { class: 'fig ' + (u ? u + ' ' : '') + (o.cl || ''), style: o.lato ? `--l:${o.lato}px` : null, 'data-chi': g.p || null, 'aria-hidden': 'true' },
       el('span', { class: 'corpo2' }, svg('svg', { viewBox: '-15.5 -15.5 31 31' }, u === 'sbagliata' && g.a > 0 && [-1, 1].map(x => svg('ellipse', { cx: x * 6.4, cy: -14, rx: 2.7, ry: 4, transform: `rotate(${x * 16} ${x * 6.4} -14)`, fill: pelle, stroke: NERO, 'stroke-width': 1.1 })),
@@ -2532,7 +2532,10 @@ const Gioco = (function () {
   const f2 = p => p.map(x => x.toFixed(2)).join(' ');
   // La pedina: bordo e centro del colore del giocatore, con la sua iniziale; attorno i sei spicchi, accesi se vinti.
   const spicchio = (q, j) => `M0 0L${f2(punto(q, j * 60 - 30))}A${q} ${q} 0 0 1 ${f2(punto(q, j * 60 + 30))}Z`;
-  const inSerie = p => !S.squadre && (S.gioc[G.indice(S, p.m[0])] || { s: {} }).s.ser > 2; // tre giuste di fila: la corona
+  // La corona: tre giuste di fila. A partita vinta o finita ce l'ha solo chi ha vinto.
+  const finita = () => S.fase === 'fine' || S.vince !== null;
+  const reggeCorona = g => finita() ? G.haVinto(S, g.p) : !!g.s && g.s.ser > 2;
+  const inSerie = p => finita() ? G.haVinto(S, p.m[0]) : !S.squadre && (S.gioc[G.indice(S, p.m[0])] || { s: {} }).s.ser > 2;
   const coronaSopra = (y, k) => { const c = disegnoCorona(); return svg('g', { transform: `translate(0 ${y.toFixed(1)}) scale(${k.toFixed(3)})` }, [...c.childNodes]); };
   function pedina(p, i, r) {
     const c = G.COLORI[p.c], q = r * .84, s = sigle(S.ped)[i];
