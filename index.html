@@ -139,6 +139,11 @@ select.stretto{min-height:44px;padding:4px 6px;max-width:104px}
 .marchio h1{font-size:40px;margin:0}
 .etich{display:inline-block;border-radius:8px;padding:4px 10px;color:var(--scuro);font-weight:750;font-size:15px}
 .fascia.bassa{padding:5px 14px;font-size:16px}
+.premi li{align-items:flex-start;padding:10px 12px}
+.premio{display:flex;gap:8px;align-items:flex-start;margin-top:6px;line-height:1.25}
+.premio svg{flex:none}
+.premio b{color:var(--accento)}
+.frase{margin-top:2px;font-style:italic;color:var(--tenue)}
 .solo{background:var(--accento);color:var(--scuro);border-radius:10px;padding:6px 12px;font-size:19px;font-weight:850;text-align:center}
 .in-esito #z-pannello .carta{gap:8px}
 .in-esito .mio{gap:6px}
@@ -516,7 +521,7 @@ const Gioco = (function () {
     const H = {
       code, b, host: pub, giusta: null, scelta: null, segrete: {}, usate: {}, via: null, vivo: 0, modoMano: false,
       S: { v: 4, rev: 1, passo: 1, fase: 'sala', host: pub, modo: 'classica', finale: 'rapido', squadre: false, nsq: 2, altri: true, diff: 0, salva: true, giro: 0, gir: nuovoGir(), ev: null,
-        gioc: [], ped: [], turno: 0, ri: false, fatto: false, cat: null, dado: null, dest: null, dom: null, scade: null, legge: false, detta: null, asp: false, pausa: false, risp: [], esito: null, vince: null }
+        gioc: [], ped: [], turno: 0, ri: false, fatto: false, cat: null, dado: null, dest: null, dom: null, scade: null, legge: false, detta: null, asp: false, pausa: false, risp: [], esito: null, vince: null, premi: null }
     };
     entra(H, pub, { n: nome, c: col, a: ani });
     return H;
@@ -648,7 +653,7 @@ const Gioco = (function () {
       : S.gioc.map(g => nuova(g.p, g.n, g.c, [g.p], g.a));
     S.gioc.forEach(g => { g.ind = 0; g.pt = 0; g.s = nuoviConti(); });
     Object.assign(S, { giro: 0, gir: nuovoGir(), ev: null });
-    S.vince = null; H.usate = {};                     // dalla rivincita in poi ci pensa la memoria del telefono
+    S.vince = S.premi = null; H.usate = {};                     // dalla rivincita in poi ci pensa la memoria del telefono
     iniziaTurno(H, rnd(S.ped.length), rnd);
     return true;
   }
@@ -749,9 +754,39 @@ const Gioco = (function () {
   }
   function prosegui(H, rnd) {
     const S = H.S;
-    if (S.vince !== null) { S.scade = null; vai(S, 'fine'); }
+    if (S.vince !== null) { S.scade = null; premia(S, rnd); vai(S, 'fine'); }
     else if (S.esito.ok && !S.esito.centro) ritira(H);
     else passa(H, rnd);
+  }
+
+  /* ---------- premi finali ----------
+     v = quanto vale per questa persona, o null se non e' in gara; min = soglia sotto cui il premio non ha senso.
+     Lo prende chi ha il valore piu' alto; i pari merito lo prendono tutti; nessun massimo a testa. */
+  const PREMI = {
+    enciclopedia: { n: 'Enciclopedia umana', min: 5, v: g => g.s.giu, d: v => `Più risposte giuste di tutti: ${v}.` },
+    sotutto: { n: 'So tutto io', min: 3, v: g => g.ind, d: v => `Più risposte giuste quando toccava agli altri: ${v}.` },
+    treno: { n: 'Treno in corsa', min: 3, v: g => g.s.mser, d: v => `La serie più lunga: ${v} giuste di fila.` },
+    turista: { n: 'Turista', min: 20, v: g => g.s.pas, d: v => `Più strada di tutti: ${v} caselle.` },
+    gloria: { n: 'A un passo dalla gloria', min: 1, v: (g, S) => { // a chi non ha vinto mancava la sola domanda finale (2) o un solo spicchio (1)
+      const i = indicePed(S, g.p), p = S.ped[i]; return !p || i === S.vince ? null : Math.max(0, 2 - soglia(S) + Math.min(soglia(S), p.sp.length));
+    }, d: v => v === 2 ? 'Mancava solo la domanda finale.' : 'Mancava un solo spicchio.' },
+    caso: { n: 'Ha tirato a caso', min: 60, v: g => g.s.ris < 6 ? null : 100 * (g.s.ris - g.s.giu) / g.s.ris, d: (v, g) => `${g.s.giu || 'Nessuna'} ${g.s.giu === 1 ? 'giusta' : 'giuste'} su ${g.s.ris}.`.replace('Nessuna giuste', 'Nessuna giusta') },
+    filosofo: { n: 'Filosofo', min: 10, v: g => g.s.nt < 3 ? null : Math.round(g.s.tem / g.s.nt / 1000), d: v => `In media ${v} secondi per rispondere.` },
+    paperone: { n: 'Zio Paperone', min: 5, v: (g, S) => S.salva ? g.pt : null, d: v => `${v} punti mai spesi.` }
+  };
+  const FRASI = ['Ha fatto numero', 'Era qui per gli snack', 'Non pervenuto', 'Ha tenuto calda la sedia', 'Ci ha messo la faccia, e basta', 'Solo di compagnia'];
+  // Si decidono una volta sola, nel telefono di chi ospita: { p, x: [premio, spiegazione], f: numero della frase per chi resta senza }
+  function premia(S, rnd) {
+    S.premi = S.gioc.map(g => ({ p: g.p, x: [], f: null }));
+    for (const k in PREMI) {
+      const v = S.gioc.map(g => PREMI[k].v(g, S)), max = Math.max(...v.map(x => x === null ? -1 : x));
+      if (max >= PREMI[k].min) v.forEach((x, i) => { if (x === max) S.premi[i].x.push([k, PREMI[k].d(x, S.gioc[i])]); });
+    }
+    let mazzo = [];
+    for (const p of S.premi) if (!p.x.length) {        // una frase non torna finche' ce ne sono altre
+      if (!mazzo.length) mazzo = FRASI.map((_, i) => i);
+      p.f = mazzo.splice(rnd(mazzo.length), 1)[0];
+    }
   }
 
   // Toglie una persona, in sala o a partita iniziata, tenendo coerenti pedine, turno e vincitore.
@@ -813,7 +848,7 @@ const Gioco = (function () {
     }
     const s = { v: 4, rev: m.rev, passo: m.passo, fase: m.fase, host: m.host, modo: m.modo, finale: m.finale, squadre: !!m.squadre, nsq: m.nsq, altri: !!m.altri, diff: m.diff,
       salva: !!m.salva && !!m.altri, giro: int(m.giro, 0, M) ? m.giro : 0, gir: nuovoGir(), ev: null,
-      gioc, ped: [], turno: 0, ri: !!m.ri, fatto: !!m.fatto, cat: null, dado: null, dest: null, dom: null, scade: null, legge: false, detta: null, asp: false, pausa: false, risp: [], esito: null, vince: null };
+      gioc, ped: [], turno: 0, ri: !!m.ri, fatto: !!m.fatto, cat: null, dado: null, dest: null, dom: null, scade: null, legge: false, detta: null, asp: false, pausa: false, risp: [], esito: null, vince: null, premi: null };
     if (s.fase === 'sala' || s.fase === 'chiusa') return s;
     s.pausa = !!m.pausa && s.fase !== 'fine';
     if (!Array.isArray(m.ped) || !m.ped.length || m.ped.length > MAXG) return null;
@@ -888,6 +923,8 @@ const Gioco = (function () {
         s.esito = { chi: c1(e.chi) ? e.chi : null, scelta: e.scelta, giusta: e.giusta, ok: !!e.ok, preso: e.preso, centro: !!e.centro, altri: e.altri.map(x => ({ p: x.p, i: x.i, pt: int(x.pt, 0, TASCA) ? x.pt : 0 })), solo: e.solo && c1(e.solo.p) ? { p: e.solo.p, sa: !!e.solo.sa } : null };
       }
     }
+    if (s.fase === 'fine' && Array.isArray(m.premi)) s.premi = gioc.map(g => m.premi.find(x => x && x.p === g.p)).filter(Boolean).map(x => ({ p: x.p,
+      x: (Array.isArray(x.x) ? x.x : []).filter(y => Array.isArray(y) && typeof y[0] === 'string' && Object.hasOwn(PREMI, y[0]) && testo(y[1], 120)).slice(0, 8).map(y => [y[0], y[1]]), f: int(x.f, 0, FRASI.length - 1) ? x.f : null }));
     return s;
   }
 
@@ -916,10 +953,10 @@ const Gioco = (function () {
       case 'opz': return opzioni(H, m, rnd);
       case 'togli': return togli(H, m.p, rnd);
       case 'avvia': return (S.fase === 'sala' || S.fase === 'fine') && avvia(H, dom, rnd);
-      case 'sala': if (S.fase === 'sala' || S.fase === 'chiusa') return false; pulisciTurno(H); S.ped = []; S.turno = 0; S.vince = null; vai(S, 'sala'); return true;
+      case 'sala': if (S.fase === 'sala' || S.fase === 'chiusa') return false; pulisciTurno(H); S.ped = []; S.turno = 0; S.vince = S.premi = null; vai(S, 'sala'); return true;
       case 'concludi':                                   // si smette qui: classifica con gli spicchi presi finora
         if (!IN_CORSO.includes(S.fase) && S.fase !== 'esito') return false;
-        pulisciTurno(H); vai(S, 'fine'); return true;
+        saldo(H); pulisciTurno(H); premia(S, rnd); vai(S, 'fine'); return true;
       case 'chiudi': pulisciTurno(H); vai(S, 'chiusa'); return true;
       case 'salta':
         if (m.passo !== S.passo || !IN_CORSO.includes(S.fase)) return false;
@@ -1035,7 +1072,7 @@ const Gioco = (function () {
       (b.i === S.vince) - (a.i === S.vince) || b.g.sp.length - a.g.sp.length || b.g.ok - a.g.ok || a.i - b.i);
   }
 
-  return { TASCA, APRE, chiusura, raggiunge, SPESE, spese, prezzo, perche, ANIMALI, CAT, CHIAVI, COLORI, SQUADRE, RUOTA, CASELLE, VICINI, N, CENTRO, MAXG, MAXNOME, TEMPO, LETTURA, VOTO, impronta, pulisciNome, chiave, valide, GRADI, percorso, cammino, soglia,
+  return { TASCA, PREMI, FRASI, APRE, chiusura, raggiunge, SPESE, spese, prezzo, perche, ANIMALI, CAT, CHIAVI, COLORI, SQUADRE, RUOTA, CASELLE, VICINI, N, CENTRO, MAXG, MAXNOME, TEMPO, LETTURA, VOTO, impronta, pulisciNome, chiave, valide, GRADI, percorso, cammino, soglia,
     pronto, indice, indicePed, attivo, acceso, succ, quantePedine, spicchioInPalio, destinazioni, statoValido, durata, crea, azione, sostituisci, batti, classifica };
 })();
 </script>
@@ -2846,8 +2883,9 @@ const Gioco = (function () {
     return el('div', { class: 'podio' }, [1, 0, 2].filter(k => c[k]).map(k => el('div', { class: 'posto p' + (k + 1) },
       k ? torta(c[k].g, c[k].i, 54) : trofeo(c[0].g, c[0].i, 112), el('span', { class: 'nome' }, c[k].g.n), el('div', { class: 'gradino' }, String(k + 1)))));
   }
+  const medaglia = () => svg('svg', { width: 26, height: 26, viewBox: '-12 -12 24 24', 'aria-hidden': 'true' }, svg('path', { d: 'M-6 1L-7.5 11L-3.4 8.6L-.6 11.5V1ZM6 1L7.5 11L3.4 8.6L.6 11.5V1Z', fill: '#e5484d' }), svg('circle', { cy: -3.5, r: 7.6, fill: '#ffd23f', stroke: '#10121a', 'stroke-width': 1.2 }), svg('path', { d: 'M0 -8L1.4 -5L4.6 -4.7L2.2 -2.5L2.9 .7L0 -1L-2.9 .7L-2.2 -2.5L-4.6 -4.7L-1.4 -5Z', fill: '#b88600' }));
   function fine() {
-    apriSchermo('fine', 'testa', 'elenco', 'fuori', 'comandi');
+    apriSchermo('fine', 'testa', 'elenco', 'premi', 'comandi');
     const v = S.vince === null ? null : S.ped[S.vince], mia = G.indicePed(S, io);
     zona('testa', [S.passo], () => el('section', { class: 'carta', style: 'align-items:center;text-align:center' },
       el('h1', null, !v ? 'Partita finita' : S.vince === mia ? (S.squadre ? 'Avete vinto' : 'Hai vinto') : 'Vince ' + (S.squadre ? 'la ' + minuscola(v.n) : v.n)), v && podio()));
@@ -2855,10 +2893,11 @@ const Gioco = (function () {
       el('ol', { class: 'elenco' }, G.classifica(S).map(({ g: p, i }, k) => el('li', { class: k === 0 ? 'turno' : '' }, el('strong', null, (k + 1) + '.'), torta(p, i, 44),
         el('span', { class: 'cresci' }, el('span', { class: 'nome' }, p.n), i === mia && (S.squadre ? ' (la tua)' : ' (tu)'),
           S.squadre && el('span', { class: 'nota2' }, p.m.map(nomeDi).join(', ')),
-          el('span', { class: 'nota2' }, `${p.sp.length} spicchi, ${p.ok} giuste su ${p.tot}`)))))]);
-    const piu = S.altri ? Math.max(...S.gioc.map(x => x.ind)) : 0;
-    zona('fuori', [piu, S.gioc.map(x => [x.p, x.n, x.ind])], () => piu > 0 && el('section', { class: 'carta' }, el('h2', null, 'Fuori turno'),
-      el('p', null, `Ne ha indovinate di più: ${S.gioc.filter(x => x.ind === piu).map(x => x.n).join(', ')} (${piu}).`)));
+          el('span', { class: 'nota2' }, `${p.sp.length} ${p.sp.length === 1 ? 'spicchio' : 'spicchi'}, ${p.ok} giuste su ${p.tot}`)))))]);
+    const premi = S.premi ? [...S.premi].sort((a, b) => b.x.length - a.x.length) : [];
+    zona('premi', [premi, S.gioc.map(x => [x.p, x.n])], () => premi.length > 0 && [el('h2', { style: 'margin-bottom:8px' }, 'I premi della serata'),
+      el('ul', { class: 'elenco premi' }, premi.map(x => { const i = G.indice(S, x.p), g = S.gioc[i]; return g && el('li', null, gettone(g, i), el('div', { class: 'cresci' }, el('span', { class: 'nome' }, g.n), x.p === io && ' (tu)',
+        x.x.map(([k, d]) => el('div', { class: 'premio' }, medaglia(), el('span', null, el('b', null, G.PREMI[k].n), el('span', { class: 'nota2' }, d)))), x.f !== null && el('div', { class: 'frase' }, '«' + G.FRASI[x.f] + '»'))); }))]);
     zona('comandi', [sess.host, G.quantePedine(S)], () => sess.host
       ? el('section', { class: 'carta' }, G.quantePedine(S) > 1 && el('button', { class: 'primo', onclick: () => fai('avvia') }, 'Nuova partita, stessi giocatori'),
         el('button', { onclick: () => fai('sala') }, 'Torna alla sala per cambiare giocatori o regole'), chiudiBottone())
