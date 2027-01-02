@@ -209,6 +209,8 @@ details>div{display:flex;flex-direction:column;gap:10px}
 .costo{display:inline-flex;align-items:center;gap:4px;font-weight:800}
 .striscia{display:flex;align-items:center;gap:8px;font-size:15px;line-height:1.25;padding:5px 10px;border-radius:12px;background:var(--carta)}
 .striscia svg{flex:none}
+.striscia .mini{margin:-3px -6px -3px auto;min-height:38px;padding:4px 10px;font-size:14px;white-space:nowrap}
+.numeretto.viola{width:36px;height:34px;border-radius:9px;background:#8e3df0;color:#fff}
 .carta.aperta{box-shadow:0 0 0 3px #8e3df0}
 .mistero{pointer-events:none}
 #annuncio{position:fixed;inset:0;z-index:9;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;background:rgba(8,9,14,.93);cursor:pointer}
@@ -256,24 +258,21 @@ input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--accento)}
 @keyframes saltello{0%,100%{transform:none}15%{transform:scale(1.12,.84)}50%{transform:translateY(var(--su,-34%)) scale(.96,1.06)}85%{transform:scale(1.1,.88)}}
 .sbagliata .corpo2{animation:ribalta .6s .1s cubic-bezier(.3,1.4,.6,1) both}
 @keyframes ribalta{0%{transform:rotate(-180deg)}45%{transform:translateY(var(--su,-30%)) rotate(-90deg)}}
-.opzione.giusta .corpo2{animation-delay:calc(.1s + var(--n,0)*.07s)}
 .co{position:absolute;left:12%;bottom:80%;width:76%;pointer-events:none}
 .co.nuova{animation:incorona .7s .7s cubic-bezier(.3,1.5,.6,1) both}
 @keyframes incorona{from{transform:translateY(-22px) scale(1.8);opacity:0}}
 .co.caduta{opacity:0;animation:rotola 1.2s .2s ease-in}
 @keyframes rotola{0%{opacity:1;transform:none}25%{opacity:1;transform:translate(50%,-30%) rotate(70deg)}60%{opacity:1;transform:translate(150%,170%) rotate(300deg)}85%{opacity:1}100%{opacity:0;transform:translate(330%,170%) rotate(650deg)}}
 .torta{overflow:visible}
-/* chi ha scelto che cosa: i tondi sotto alla risposta, al posto dei nomi */
-.scelti{display:flex;align-items:center;height:24px;margin:6px 0 -1px 2px;--su:-16%}
-.scelti .fig{--l:24px}.scelti .fig+.fig{margin-left:3px}
-@media (min-height:760px){.scelti{height:30px}.scelti .fig{--l:30px}.scelti .reaz{width:32px;height:32px}}
-@media (max-height:700px){.scelti{height:22px;margin:2px 0 -3px 2px}.scelti .fig{--l:22px}.in-esito .scelti .co{bottom:62%}.scelti .reaz{width:25px;height:25px}}
-.scelti .co{bottom:72%}
-.scelti .reaz{left:calc(100% - 3px);top:-2px;width:27px;height:27px}
-.scelti .piu{font-size:14px;font-weight:800;margin-left:6px}
+/* chi ha scelto che cosa: i nomi sotto alla risposta */
+.scelti{display:flex;flex-wrap:wrap;gap:0 7px;margin-top:2px;font-size:15px;line-height:1.25;font-weight:600;color:#d9deeb}
+.scelti>span{position:relative}.scelti .tu{color:var(--accento);font-weight:900}
+.scelti .reaz{width:26px;height:26px;right:-16px;top:-14px}
 .fascia{position:relative}.fascia>.slot{right:10px}
 .fascia .slot .fig{--l:28px}.fascia .slot .reaz{width:28px;height:28px}
-.vola{position:fixed;z-index:9;left:0;top:0;pointer-events:none}
+.vola{position:fixed;z-index:9;left:0;top:0;pointer-events:none}.vola svg{display:block}
+.incassa{animation:incassa .45s ease-out}
+@keyframes incassa{25%{transform:scale(1.35,.72)}60%{transform:scale(.9,1.18)}}
 #z-tasca .punti{position:relative}
 .guadagno{position:absolute;left:30px;bottom:100%;color:var(--accento);font-weight:900;font-size:20px;text-shadow:0 0 4px var(--fondo),0 0 4px var(--fondo);animation:sale 1.6s both}
 @keyframes sale{0%{transform:translateY(20px) scale(.4);opacity:0}20%{transform:none;opacity:1}75%{transform:none;opacity:1}100%{transform:translateY(-8px);opacity:0}}
@@ -293,7 +292,9 @@ input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--accento)}
 #z-tasca button.faccina svg{width:36px;height:36px}
 #z-tasca button.apri{flex:none;width:48px;padding:0;border-radius:50%}#z-tasca .apri svg{width:30px;height:30px}
 #z-tasca .facce4{display:flex;flex:1;justify-content:flex-end;min-width:0}
-#z-tasca .facce4.sole{justify-content:space-around}
+#z-tasca .facce4.sole{display:grid;grid-template-columns:repeat(6,1fr);justify-items:center;gap:4px 0}
+#z-tasca .facce4:not(.sole) .faccina{min-width:34px}
+#z-tasca button.apri{font-size:26px;line-height:1}
 #z-tasca.appena button.faccina{opacity:.35}
 #z-tasca button.mia-torta,button.mia-torta{width:auto;min-height:0;min-width:0;padding:0;border:0;background:none;border-radius:50%;flex:none}
 /* cartellini aperti con un tocco: casella del tabellone, i miei spicchi. Si chiudono al tocco seguente, che passa a quello che c'e' sotto */
@@ -1594,7 +1595,7 @@ const Gioco = (function () {
     const ora = Date.now();
     if (pianoFinti.passo !== H.S.passo) {
       pianoFinti = { passo: H.S.passo, di: {} };
-      if (H.S.fase === 'esito') for (const p in H.finti) if (!rnd(4)) setTimeout(() => { if (sess && sess.prova && !fermo) diffondiFaccia(p, rnd(4)); }, 1500 + rnd(3000));
+      if (H.S.fase === 'esito') for (const p in H.finti) if (!rnd(4)) setTimeout(() => { if (sess && sess.prova && !fermo) diffondiFaccia(p, rnd(FACCINE.length)); }, 1500 + rnd(3000));
     }
     for (const p in H.finti) {
       const S0 = H.S, x = pianoFinti.di[p] = pianoFinti.di[p] || { da: ora, v: G.mossaFinta(H, p, rnd) };
@@ -1850,12 +1851,19 @@ const Gioco = (function () {
     if (!da || !a) return conta();
     const arrivo = () => { conta(); const c = document.querySelector('#z-tasca .punti'); if (!c || S.passo !== passo) return; const p = el('span', { class: 'guadagno', 'aria-hidden': 'true' }, '+' + pt); c.append(p); setTimeout(() => p.remove(), 1600); suona('moneta'); };
     if (menoMoto.matches || document.hidden || !a.animate) return arrivo();
-    const r = da.getBoundingClientRect(), q = a.getBoundingClientRect(), P = (x, y, s) => `translate(${x}px,${y}px) scale(${s})`;
+    // Come una moneta lanciata: parte veloce, rallenta in alto, resta un attimo sospesa girando su se stessa, poi cade sempre piu' in fretta.
+    const r = da.getBoundingClientRect(), q = a.getBoundingClientRect(), x0 = r.left - 3, y0 = r.top - 3, x1 = q.left - 3, y1 = q.top - 3, DUR = 1250, PASSI = 40;
+    const su = Math.max(50, Math.min(150, y0 - 70), y0 - y1 + 40), giu = y1 - y0 + su, cima = Math.max(.34, Math.sqrt(su) / (Math.sqrt(su) + Math.sqrt(giu)));
     for (let i = 0; i < Math.min(pt, 4); i++) {
       const m = el('div', { class: 'vola' }, moneta(34)); document.body.append(m);
-      const finita = () => { if (!m.isConnected) return; m.remove(); if (!i) arrivo(); };
-      m.animate([{ transform: P(r.left - 3, r.top - 3, .3), opacity: 1 }, { transform: P(r.left - 3 + i * 22, r.top - 20, 1.3), offset: .32, easing: 'cubic-bezier(.5,0,.8,.5)' }, { transform: P(q.left - 3, q.top - 3, .82), opacity: 1 }], { duration: 800, delay: i * 110, fill: 'both' }).onfinish = finita;
-      setTimeout(finita, 1100 + i * 110);              // anche se i disegni sono sospesi
+      const finita = () => { if (!m.isConnected) return; m.remove(); a.classList.remove('incassa'); void a.getBoundingClientRect(); a.classList.add('incassa'); if (!i) arrivo(); };
+      const pose = Array.from({ length: PASSI + 1 }, (_, n) => {
+        const u = n / PASSI, v = u < cima ? 1 - u / cima : (u - cima) / (1 - cima), y = y0 - su + (u < cima ? su : giu) * v * v;
+        const x = x0 + (x1 - x0) * u + (80 + i * 24) * Math.sin(Math.PI * u), k = u < cima ? 1.45 - .95 * v * v : 1.45 - .63 * v * v;
+        return { transform: `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${k.toFixed(3)}) rotateY(${Math.round(u * 1440)}deg)` };
+      });
+      m.animate(pose, { duration: DUR, delay: i * 130, fill: 'both' }).onfinish = finita;
+      setTimeout(finita, DUR + 300 + i * 130);         // anche se i disegni sono sospesi
     }
   }
 
@@ -1933,17 +1941,26 @@ const Gioco = (function () {
 
   /* ---------- faccine ----------
      Passano da chi ospita, che controlla chi le manda e ogni quanto, su un canale loro: non entrano mai nello stato della partita. */
-  const FACCINE = ['Risata', 'Applauso', 'Pomodoro', 'Shock'], OGNI = 3000, DURA = 2600;
+  const FACCINE = ['Risata', 'Applauso', 'Pomodoro', 'Shock', 'Cuore', 'Pianto', 'Rabbia', 'Che stile', 'Che sonno', 'Fuoco', 'Cacca', 'Pagliaccio'], OGNI = 3000, DURA = 2600;
   function faccina(k) { // in un quadrato 24x24 col centro in 0,0
     const o = (cx, cy, rx, ry, fill, w) => svg('ellipse', { cx, cy, rx, ry, fill, stroke: w ? NERO : 'none', 'stroke-width': w || 0 });
     const t = (d, fill, w, c) => svg('path', { d, fill: fill || 'none', stroke: w ? c || NERO : 'none', 'stroke-width': w || 0, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+    const viso = () => o(0, 0, 10.6, 10.6, '#ffd23f', 1.2);
     return [
-      () => [o(0, 0, 10.6, 10.6, '#ffd23f', 1.2), t('M-6.6 1.2H6.6C6.4 6 3.6 8.4 0 8.4S-6.4 6 -6.6 1.2Z', '#7a2020', 1.1), t('M-3.9 7Q0 3.6 3.9 7Q2.2 8.3 0 8.3T-3.9 7Z', '#ff6f8b'),
+      () => [viso(), t('M-6.6 1.2H6.6C6.4 6 3.6 8.4 0 8.4S-6.4 6 -6.6 1.2Z', '#7a2020', 1.1), t('M-3.9 7Q0 3.6 3.9 7Q2.2 8.3 0 8.3T-3.9 7Z', '#ff6f8b'),
         t('M-7 -2.2L-4.6 -4.6L-2.2 -2.2M7 -2.2L4.6 -4.6L2.2 -2.2', null, 1.7), t('M-8.4 -1C-11.6 2 -11.8 5.2 -9.6 5.4S-7.6 2 -8.4 -1ZM8.4 -1C11.6 2 11.8 5.2 9.6 5.4S7.6 2 8.4 -1Z', '#6db8ff', .9)],
       () => [t('M-8.6 -8.4L-6.6 -5.8M0 -11V-7.8M8.6 -8.4L6.6 -5.8', null, 1.8, '#ffd23f'),
         svg('g', { transform: 'translate(-3.6 2.6) rotate(24)' }, mano()), svg('g', { transform: 'translate(3.6 2.6) scale(-1 1) rotate(24)' }, mano())],
       () => [o(0, 1.4, 10.4, 9.2, '#e5382f', 1.2), t('M-7 -1C-6.4 -3.4 -4.6 -4.6 -2.8 -5', null, 1.6, '#ff9c8f'), t('M0 -4.6L-5.6 -5.6L-2.6 -7.6L-3.4 -10.4L0 -8.6L3.4 -10.4L2.6 -7.6L5.6 -5.6Z', '#33a852', 1)],
-      () => [o(0, 0, 10.6, 10.6, '#ffd23f', 1.2), o(-4, -2.6, 2.9, 3.4, '#fff', 1), o(4, -2.6, 2.9, 3.4, '#fff', 1), o(-4, -2.4, 1.1, 1.3, NERO), o(4, -2.4, 1.1, 1.3, NERO), o(0, 5.4, 2.6, 3.4, '#7a2020', 1.1), t('M-6.4 -8L-3.2 -8.8M6.4 -8L3.2 -8.8', null, 1.3)]
+      () => [o(0, 0, 10.6, 10.6, '#ffd23f', 1.2), o(-4, -2.6, 2.9, 3.4, '#fff', 1), o(4, -2.6, 2.9, 3.4, '#fff', 1), o(-4, -2.4, 1.1, 1.3, NERO), o(4, -2.4, 1.1, 1.3, NERO), o(0, 5.4, 2.6, 3.4, '#7a2020', 1.1), t('M-6.4 -8L-3.2 -8.8M6.4 -8L3.2 -8.8', null, 1.3)],
+      () => [t('M0 9.8C-15 -.4 -10.4 -9.8 -5 -9.4C-2 -9.2 -.7 -7.2 0 -5.4C.7 -7.2 2 -9.2 5 -9.4C10.4 -9.8 15 -.4 0 9.8Z', '#ff3b5c', 1.2), t('M-7.6 -2.2C-7.8 -4.8 -6.6 -6.4 -4.8 -6.6', null, 1.7, '#ffb3c0')],
+      () => [viso(), t('M-7.4 -4.6L-3 -6M7.4 -4.6L3 -6', null, 1.4), t('M-6.6 -1.6Q-4.4 .4 -2.2 -1.6M6.6 -1.6Q4.4 .4 2.2 -1.6', null, 1.5), t('M-6 .6H-3V9.2Q-4.8 9 -6 8ZM6 .6H3V9.2Q4.8 9 6 8Z', '#6db8ff', .8), t('M-2 7.2Q0 3.4 2 7.2Z', '#7a2020', 1)],
+      () => [o(0, 0, 10.6, 10.6, '#ff5a3c', 1.2), t('M-7.6 -5.4L-2 -2.8M7.6 -5.4L2 -2.8', null, 2), o(-4, -.8, 1.5, 1.8, NERO), o(4, -.8, 1.5, 1.8, NERO), t('M-4.8 7Q0 2.6 4.8 7Z', '#fff', 1.2), t('M-1.6 4.9V6.9M1.6 4.9V6.9', null, .9)],
+      () => [viso(), t('M-9.6 -4.4H9.6L8.8 -.6Q8 1.8 5 1.8T1 -2.4H-1Q-1.6 1.8 -5 1.8T-8.8 -.6Z', NERO, 1), t('M-7 -2.8L-5 -.6M3 -2.8L5 -.6', null, 1.1, '#9fb4d8'), t('M-3.8 5Q1 8.4 4.8 4.2', null, 1.6)],
+      () => [viso(), t('M-7.4 -1.4Q-5 .8 -2.6 -1.4M1.4 -1.4Q3.8 .8 6.2 -1.4', null, 1.6), o(-.6, 5, 2.1, 2.5, '#7a2020', 1), t('M3.4 -10.6H8.4L3.8 -5.4H9', null, 3.6), t('M3.4 -10.6H8.4L3.8 -5.4H9', null, 1.7, '#fff')],
+      () => [t('M.6 -11C1.6 -6.4 8.8 -3.6 8.4 3.2C8.2 7.8 4.6 10.6 0 10.6S-8.4 7.8 -8.4 3.2C-8.4 -.2 -6.4 -2 -5.6 -4.6C-3.8 -3.6 -3.2 -2.4 -3 -1C-.6 -3.4 .8 -6.6 .6 -11Z', '#ff6a1f', 1.2), t('M.4 -1.6C1 1 4.4 2.2 4.2 5.8C4 8.4 2.2 9.8 0 9.8S-4.2 8.4 -4.2 5.8C-4.2 3.8 -3 3 -2.4 1.6C-1.4 2 -1 2.6 -.8 3.2C.2 1.8 .6 .4 .4 -1.6Z', '#ffd23f')],
+      () => [t('M.8 -10.6C3.6 -9.4 4.4 -7 3.2 -5C6 -4.8 7.2 -2 5.8 .2C9.4 .6 10.6 3.4 9.8 6S7 9.8 4.4 9.8H-4.4C-7 9.8 -9 8.6 -9.8 6S-9.4 .6 -5.8 .2C-7.2 -2.2 -5.8 -4.6 -3 -5C-.4 -5.4 1.6 -7.2 .8 -10.6Z', '#9a5a2c', 1.2), o(-3.2, 1.6, 2, 2.3, '#fff', .8), o(3.2, 1.6, 2, 2.3, '#fff', .8), o(-2.9, 1.9, .9, 1.1, NERO), o(2.9, 1.9, .9, 1.1, NERO), t('M-3.4 5.6Q0 8.6 3.4 5.6Z', '#fff', .9)],
+      () => [o(-8.4, -3, 3.4, 3.8, '#33a852', 1), o(8.4, -3, 3.4, 3.8, '#33a852', 1), o(0, .6, 8.8, 9.6, '#fff', 1.2), o(-3.4, -3, 1.3, 2, NERO), o(3.4, -3, 1.3, 2, NERO), t('M-5.4 3.2Q0 11.4 5.4 3.2Q0 5.4 -5.4 3.2Z', '#e5382f', 1), o(0, .8, 2.5, 2.4, '#ff3b3b', 1)]
     ][k]();
   }
   const mano = () => [svg('path', { d: 'M-3.6 8V1L-4.6 -4.2A1.3 1.3 0 0 1 -2.1 -4.9L-1.6 -2.6V-6.6A1.3 1.3 0 0 1 1 -6.6V-3L1.4 -5.6A1.3 1.3 0 0 1 4 -5.2L3.6 1.6L5.6 -.4A1.4 1.4 0 0 1 7.5 1.6L3.8 6.4V8Z', fill: '#ffcf8f', stroke: NERO, 'stroke-width': 1.1, 'stroke-linejoin': 'round' }), svg('rect', { x: -4.4, y: 7, width: 9, height: 3.2, rx: 1, fill: '#4b8dff', stroke: NERO, 'stroke-width': 1 })];
@@ -1958,7 +1975,7 @@ const Gioco = (function () {
     if (net && collegato) net.publish(topic('facce'), JSON.stringify({ p: pub, f }), { qos: 0 });
   }
   function arrivaFaccia(pub, f) {
-    if (!giocaAncora(S) || typeof pub !== 'string' || G.indicePed(S, pub) < 0 || !Number.isInteger(f) || f < 0 || f > 3) return false;
+    if (!giocaAncora(S) || typeof pub !== 'string' || G.indicePed(S, pub) < 0 || !Number.isInteger(f) || f < 0 || f >= FACCINE.length) return false;
     if (document.hidden) return true;
     inMostra[pub] = { f, n: ++numFaccia, t: Date.now() };
     mettiFacce(); return true;
@@ -2010,7 +2027,7 @@ const Gioco = (function () {
     const x = tx + lato * e.r * 1.2, y = Math.max(v.y - ALTO / 2 / v.z + q, e.qui[1] + e.qui[3] - e.r * 1.05);
     e.faccia.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${k.toFixed(2)})`);
   }
-  const tastiFacce = () => FACCINE.map((n, f) => el('button', { class: 'faccina', 'aria-label': n, onclick: () => mandaFaccia(f) }, disegnoFaccina(f)));
+  const tastiFacce = quante => FACCINE.slice(0, quante).map((n, f) => el('button', { class: 'faccina', 'aria-label': n, onclick: () => mandaFaccia(f) }, disegnoFaccina(f)));
   // Gli animali di tutti durante la domanda: chi non ha ancora risposto dorme. Si cambia solo chi e' cambiato.
   function visi() {
     const z = $('visi'); if (!z) return;
@@ -2029,7 +2046,7 @@ const Gioco = (function () {
 
   /* ---------- gironi: annuncio a tutto schermo, poi striscia; casella misteriosa ---------- */
   const GIRONI = {
-    casella: ['Casella misteriosa', 'È sul tabellone, col punto di domanda. La apre chi ci si ferma per primo.', 'C\'è una casella misteriosa.'],
+    casella: ['Casella misteriosa', 'È sul tabellone, col punto di domanda. La apre chi ci si ferma per primo: di solito è un regalo.', 'C\'è una casella misteriosa.'],
     saldi: ['Saldi', 'In questo girone ogni mossa costa 2 punti in meno.', 'Saldi: mosse a 2 punti in meno.'],
     oro: ['Giro d\'oro', 'In questo girone chi indovina fuori turno prende il doppio dei punti.', 'Giro d\'oro: punti doppi.'],
     terremoto: ['Terremoto', 'Le pedine finiscono qualche casella più in là.', 'Terremoto!']
@@ -2068,6 +2085,18 @@ const Gioco = (function () {
     $('annuncio').replaceChildren(el('div', { class: 'quale' }, 'Girone ' + e.g), segnoGirone(e.tipo, 120), el('div', { class: 'titolo' }, GIRONI[e.tipo][0]), el('p', null, GIRONI[e.tipo][1]), el('div', { class: 'salta' }, 'Tocca per chiudere'));
     $('annuncio').classList.add('su'); $('annuncio').onclick = chiudiAnnuncio;
     clearTimeout(annuncioT); annuncioT = setTimeout(chiudiAnnuncio, e.tipo === 'casella' ? 3000 : 4000);
+  }
+  // Che cosa si puo' trovare dentro: per le regole e per chi tocca la striscia del girone.
+  const dentroCasella = s => [s.salva && ['+3', '3 punti', 'Vanno nel tuo salvadanaio.'], ['➜', 'Passaggio', 'Voli su uno spicchio che ti manca.'], ['½', 'Aiutino', 'Alla tua domanda spariscono due risposte sbagliate.'],
+    s.salva && ['−', 'Beffa', 'Un punto a tutti gli altri, a te niente.'], ['0', 'Polvere', 'Non c\'è niente.']].filter(Boolean);
+  const elencoCasella = s => [el('p', null, 'La apre chi ci si ferma per primo. Dentro c\'è una di queste cose, a sorte:'),
+    el('ul', { class: 'legenda' }, dentroCasella(s).map(([k, n, d]) => el('li', null, el('span', { class: 'numeretto viola' }, k), el('span', null, el('b', null, n), el('span', { class: 'nota2' }, d))))),
+    el('p', null, 'Poi si risponde comunque alla domanda.')];
+  function spiegaCasella() {
+    const fuori = $('imposta'), chiudi = () => { fuori.classList.add('nascosto'); fuori.replaceChildren(); document.removeEventListener('keydown', esc); }, esc = e => { if (e.key === 'Escape') chiudi(); };
+    const testa = el('h2', { tabindex: -1 }, 'Casella misteriosa');
+    fuori.replaceChildren(el('div', { class: 'carta', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Casella misteriosa' }, testa, elencoCasella(S), el('button', { class: 'primo', onclick: chiudi }, 'Chiudi')));
+    fuori.classList.remove('nascosto'); fuori.scrollTop = 0; document.addEventListener('keydown', esc); testa.focus();
   }
   function premioCasella(e) { // titolo e spiegazione di quello che c'era dentro
     const mio = e.da === io, n = nomeDi(e.da) || 'Qualcuno';
@@ -2421,6 +2450,7 @@ const Gioco = (function () {
       voce2('Gironi e sorprese', el('p', null, 'Un girone è un turno a testa.'),
         el('ul', { class: 'legenda' }, (s.salva ? ['casella', 'saldi', 'oro', 'terremoto'] : ['casella', 'terremoto']).map(t => el('li', null, segnoGirone(t, 34), el('span', null, el('b', null, GIRONI[t][0]), el('span', { class: 'nota2' },
           { casella: 'Un regalo, ' + (s.salva ? 'una beffa ' : '') + 'o niente.', saldi: 'Mosse a 2 punti in meno.', oro: 'Punti doppi fuori turno.', terremoto: 'Le pedine si spostano.' }[t])))))),
+      voce2('Casella misteriosa: che c\'è dentro', elencoCasella(s)),
       voce2('Da toccare, corona e premi', el('p', null, 'Una casella ti dice che cos\'è, la tua pedina rotonda quali spicchi hai.'), el('p', null, 'Tre giuste di fila: corona, finché non sbagli. Alla fine, i premi.')),
       el('button', { class: 'primo', onclick: chiudi }, 'Chiudi')));
     fuori.classList.remove('nascosto'); fuori.scrollTop = 0; document.addEventListener('keydown', esc); testa.focus();
@@ -2980,7 +3010,7 @@ const Gioco = (function () {
     const numeri = mete.map(luogo);
     if (G.attivo(S) === io && numeri.some(l => Math.hypot(x - l.x, y - l.y) < 27)) return; // voleva la meta e l'ha mancata di poco
     const mia = S.ped[G.indicePed(S, io)], voi = S.squadre, cosa = [], passi = mia ? passiDa(mia.pos)[a] : 0;
-    if (a === S.gir.cas) cosa.push(el('b', null, 'Casella misteriosa'));
+    if (a === S.gir.cas) cosa.push(el('b', null, 'Casella misteriosa'), el('div', null, 'Chi ci si ferma la apre: di solito è un regalo'));
     else if (k.t === 'T') cosa.push(el('b', null, 'Si tira ancora'));
     else if (k.t === 'C') cosa.push(el('b', null, 'Centro'), el('div', null, mia && G.pronto(S, S.ped.indexOf(mia)) ? 'Qui c\'è la domanda finale' : 'Scegli tu la categoria'));
     else {
@@ -3256,7 +3286,8 @@ const Gioco = (function () {
     const persone = S.gioc.map(x => [x.p, x.n, x.on]);
     zona('pannello', [S.passo, S.fase, S.pausa, blocco, sess.host, S.turno, S.ped.map(x => [x.k, x.m, x.t]), persone, via, casellaAperta(), S.altri && miaSegreta(), S.detta !== null, mioVoto(), S.dom && S.dom.via, facceAperte()], () => pannello(p, mia, tocca, blocco));
     const striscia = S.gir.tipo && (S.gir.tipo !== 'casella' || S.gir.cas !== null) && !(S.dom && S.dom.fin) && !siVota();
-    zona('girone', [S.gir.n, S.gir.tipo, striscia], () => striscia && el('div', { class: 'striscia' }, segnoGirone(S.gir.tipo, 24), el('span', null, el('b', null, 'Girone ' + S.gir.n + '. '), GIRONI[S.gir.tipo][2])));
+    zona('girone', [S.gir.n, S.gir.tipo, striscia], () => striscia && el('div', { class: 'striscia' }, segnoGirone(S.gir.tipo, 24), el('span', null, el('b', null, 'Girone ' + S.gir.n + '. '), GIRONI[S.gir.tipo][2]),
+      S.gir.tipo === 'casella' && el('button', { class: 'mini', onclick: spiegaCasella }, 'Che c\'è dentro?')));
     const esito = S.fase === 'esito' && !S.pausa, posso = mia === S.turno || sess.host || mia === G.succ(S), barra = mia >= 0;
     // nella barra la spesa che serve adesso: sul proprio turno si vede sempre, anche quando mancano i punti
     const utile = S.salva && tocca && !via && !S.pausa ? { tira: 'scegli', domanda: 'meta' }[S.fase] : null, no = utile && G.perche(S, io, utile), mostra1 = utile && !(no && (S.fatto && utile === 'scegli' || S.dom && (S.dom.via || S.dom.fin || S.detta !== null)));
@@ -3280,13 +3311,13 @@ const Gioco = (function () {
         el('span', { class: 'tenue piccolo' }, `${x.sp.length}/${G.soglia(S)}`)))));
     strumenti(p, mia);
     document.body.classList.toggle('con-tasca', barra); document.body.classList.toggle('in-esito', esito);
-    // le faccine: tutte e quattro dove la barra e' libera, altrimenti dietro a un tasto che le apre al posto della barra
-    const aperte = facceSu === S.passo, libera = !esito && !mostra1 && !(fila && !sotto), apriFacce = () => el('button', { class: 'apri', 'aria-label': 'Manda una faccina', onclick: () => { facceSu = S.passo; ridisegna(); } }, disegnoFaccina(0));
+    // le faccine: quattro subito dove la barra e' libera; il tasto tondo le apre tutte e dodici al posto della barra
+    const aperte = facceSu === S.passo, libera = !esito && !mostra1 && !(fila && !sotto), apriFacce = altre => el('button', { class: 'apri', 'aria-label': altre ? 'Altre faccine' : 'Manda una faccina', onclick: () => { facceSu = S.passo; ridisegna(); } }, altre ? '+' : disegnoFaccina(0));
     zona('tasca', [S.salva, barra, mostra1 && [utile, no, G.prezzo(S, utile), blocco], esito && [posso, blocco, S.vince], S.gir.tipo, S.passo, S.pausa, aperte, libera, fila && !sotto, libera && mia >= 0 && [S.ped[mia], inSerie(S.ped[mia])]], () => barra && el('div', { class: 'riga' }, aperte
-      ? [el('div', { class: 'facce4 sole' }, tastiFacce()), el('button', { class: 'apri', 'aria-label': 'Chiudi le faccine', onclick: () => { facceSu = null; ridisegna(); } }, '✕')]
+      ? [el('div', { class: 'facce4 sole' }, tastiFacce(FACCINE.length)), el('button', { class: 'apri', 'aria-label': 'Chiudi le faccine', onclick: () => { facceSu = null; ridisegna(); } }, '✕')]
       : [libera && miaTorta(S.ped[mia], mia, 44),
         S.salva && el('span', { class: 'punti', 'aria-label': 'Salvadanaio: ' + puntiDi(miei()) }, moneta(28), el('span', { id: 'quanti' }, String(miei()))),
-        fila && !sotto && el('span', { id: 'visi' }), libera ? el('div', { class: 'facce4' }, tastiFacce()) : apriFacce(),
+        fila && !sotto && el('span', { id: 'visi' }), libera ? [el('div', { class: 'facce4' }, tastiFacce(4)), apriFacce(true)] : apriFacce(),
         esito && el('button', { id: 'aspetta', class: posso ? '' : 'cresci', onclick: () => manda('aspetta') }, 'Aspetta'),
         esito && posso && el('button', { class: 'cresci primo', disabled: blocco, onclick: () => fai('avanti') }, S.vince !== null ? 'Classifica' : 'Avanti'),
         mostra1 && el('button', { class: 'cresci' + (no ? '' : ' primo'), disabled: !!no || blocco, onclick: () => { if (utile === 'scegli') { facceDa = S.passo; ridisegna(); scrollTo(0, 0); } else manda('spendi', { k: utile }); } },
@@ -3384,11 +3415,12 @@ const Gioco = (function () {
       solo && el('p', { class: 'solo' }, solo + (E.solo.p === io && mio && mio.pt ? ' +' + puntiDi(mio.pt) : '')),
       mio && !(solo && E.solo.p === io) && el('div', { class: 'riga mio ' + (mio.i === E.giusta ? 'buono' : 'male') }, mio.i === E.giusta && S.salva && moneta(22), el('b', null, mio.i !== E.giusta ? 'La tua era sbagliata' : 'La tua era giusta' + (!S.salva ? '' : mio.pt ? ': +' + puntiDi(mio.pt) : ': salvadanaio pieno'))),
       el('p', { class: 'domanda' }, D.q), el('div', { class: 'opzioni' }, D.o.map((o, i) => {
-        const giusta = i === E.giusta, scelta = i === E.scelta, conta = x => (x === io ? 2 : 0) + (x === E.chi ? 1 : 0); // io e chi giocava non finiscono mai nel «+4»
-        const lista = [...(scelta && E.chi ? [E.chi] : []), ...E.altri.filter(x => x.i === i).map(x => x.p)].sort((a, b) => conta(b) - conta(a)), vede = lista.length > 5 ? lista.slice(0, 5) : lista;
-        return el('div', { class: 'opzione' + (giusta ? ' giusta' : scelta ? ' errata' : '') }, el('span', { class: 'lettera' }, lett[i]), el('span', { class: 'cresci' }, o, lista.length > 0 && el('span', { class: 'scelti', role: 'img', 'aria-label': lista.map(x => x === io ? 'tu' : nomeDi(x)).join(', ') },
-            vede.map((x, n) => ritratto(x, giusta ? 'giusta' : 'sbagliata', n)), lista.length > 5 && el('span', { class: 'piu' }, '+' + (lista.length - 5)))),
-          (giusta || scelta) && el('span', { class: 'verdetto ' + (giusta ? 'buono' : 'male') }, giusta ? 'Giusta' : 'Sbagliata'));
+        const giusta = i === E.giusta, scelta = i === E.scelta, mia2 = i === (tocca && !uscito ? E.scelta : mio && mio.i); // la mia sbagliata e' rossa anche fuori turno
+        const conta = x => (x === io ? 2 : 0) + (x === E.chi ? 1 : 0), rossa = !giusta && (scelta || mia2);
+        const lista = [...(scelta && E.chi ? [E.chi] : []), ...E.altri.filter(x => x.i === i).map(x => x.p)].sort((a, b) => conta(b) - conta(a));
+        return el('div', { class: 'opzione' + (giusta ? ' giusta' : rossa ? ' errata' : '') }, el('span', { class: 'lettera' }, lett[i]), el('span', { class: 'cresci' }, o, lista.length > 0 && el('span', { class: 'scelti' },
+            lista.map((x, n) => el('span', { class: x === io ? 'tu' : null, 'data-chi': x }, (x === io ? 'Tu' : nomeDi(x)) + (n < lista.length - 1 ? ',' : ''))))),
+          (giusta || rossa) && el('span', { class: 'verdetto ' + (giusta ? 'buono' : 'male') }, giusta ? 'Giusta' : mia2 ? 'La tua' : 'Sbagliata'));
       })));
   }
 
