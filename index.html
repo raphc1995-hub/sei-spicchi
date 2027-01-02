@@ -175,7 +175,7 @@ details>div{display:flex;flex-direction:column;gap:10px}
 #cima{position:sticky;top:0;z-index:4;background:var(--fondo);padding-top:env(safe-area-inset-top)}
 #cima>div{max-width:520px;margin:0 auto;padding:2px 12px;gap:8px;display:flex;align-items:center;justify-content:space-between}
 .opzione.mia{border-color:var(--accento)}
-/* "Tocca a te" dopo 25 secondi */
+/* "Tocca a te" dopo 10 secondi */
 .richiamo .carta{background:var(--accento);color:var(--scuro);animation:batticarta .7s ease-in-out infinite alternate}
 .richiamo .carta .tenue{color:var(--scuro)}
 .richiamo .carta button.primo{background:var(--scuro);border-color:var(--scuro);color:var(--accento)}
@@ -928,13 +928,20 @@ const Gioco = (function () {
     return s;
   }
 
-  // Minuti indicativi da 2 a 10 pedine, da partite simulate: 55% di risposte giuste, 32 secondi a domanda e 8 a tiro.
+  // Minuti indicativi da 2 a 10 pedine, da 350 partite simulate per casella con questo motore (02/01/2027):
+  // 55% di risposte giuste, 34 secondi a domanda, 8 a tiro, 4 a ogni sorpresa di girone, 3 a casella aperta, 15 al voto.
   const MINUTI = {
-    rapido: { classica: [50, 70, 85, 100, 115, 135, 140, 160, 170], breve: [20, 30, 30, 40, 45, 50, 55, 55, 60], veloce: [15, 25, 25, 30, 35, 40, 45, 50, 50] },
-    classico: { classica: [65, 85, 100, 115, 130, 150, 165, 180, 195], breve: [30, 35, 45, 50, 55, 60, 65, 75, 80], veloce: [25, 30, 40, 45, 45, 55, 60, 60, 65] }
+    con: {
+      rapido: {classica:[50, 55, 60, 70, 80, 85, 95, 105, 115], breve:[20, 25, 30, 30, 35, 40, 45, 45, 50], veloce:[15, 20, 25, 30, 35, 35, 40, 45, 50]},
+      classico: {classica:[55, 60, 65, 70, 80, 85, 95, 105, 115], breve:[25, 30, 30, 35, 35, 40, 40, 45, 50], veloce:[20, 25, 25, 30, 35, 35, 40, 40, 45]}
+    },
+    senza: {
+      rapido: {classica:[60, 80, 100, 120, 140, 150, 170, 190, 200], breve:[25, 30, 40, 45, 50, 55, 60, 65, 70], veloce:[20, 25, 25, 30, 35, 40, 45, 45, 50]},
+      classico: {classica:[75, 95, 120, 140, 155, 175, 195, 210, 220], breve:[35, 45, 50, 60, 65, 70, 75, 85, 90], veloce:[25, 30, 35, 45, 45, 50, 55, 60, 65]}
+    }
   };
-  function durata(n, modo, finale) {
-    const m = MINUTI[finale][modo][Math.min(Math.max(n, 2), MAXG) - 2], h = Math.floor(m / 60);
+  function durata(n, modo, finale, salva) {
+    const m = MINUTI[salva ? 'con' : 'senza'][finale][modo][Math.min(Math.max(n, 2), MAXG) - 2], h = Math.floor(m / 60);
     return 'circa ' + (!h ? m + ' minuti' : (h === 1 ? '1 ora' : h + ' ore') + (m % 60 ? ' e ' + m % 60 : ''));
   }
 
@@ -1688,7 +1695,7 @@ const Gioco = (function () {
   /* ---------- gironi: annuncio a tutto schermo, poi striscia; casella misteriosa ---------- */
   const GIRONI = {
     casella: ['Casella misteriosa', 'È sul tabellone, col punto di domanda. La apre chi ci si ferma per primo.', 'C\'è una casella misteriosa.'],
-    saldi: ['Saldi', 'In questo girone ogni mossa costa 2 punti in meno.', 'Saldi: 2 punti in meno.'],
+    saldi: ['Saldi', 'In questo girone ogni mossa costa 2 punti in meno.', 'Saldi: mosse a 2 punti in meno.'],
     oro: ['Giro d\'oro', 'In questo girone chi indovina fuori turno prende il doppio dei punti.', 'Giro d\'oro: punti doppi.'],
     terremoto: ['Terremoto', 'Le pedine sono finite qualche casella più in là.', 'Terremoto!']
   };
@@ -1717,7 +1724,7 @@ const Gioco = (function () {
     return { punti: [e.pt === 1 ? '+1 punto' : '+' + e.pt + ' punti', e.pt < 3 ? (mio ? 'Il tuo salvadanaio è pieno.' : 'Il salvadanaio di ' + n + ' è pieno.') : mio ? 'Finiscono nel tuo salvadanaio.' : 'Li prende ' + n + '.'],
       passaggio: ['Passaggio!', (mio ? 'Voli' : n + ' vola') + ' sullo spicchio di ' + catN(e.c) + '.'],
       aiutino: ['Aiutino!', (mio ? 'Nella tua domanda' : 'Nella domanda di ' + n) + ' spariscono due risposte sbagliate.'],
-      beffa: ['Beffa!', 'Un punto a tutti, tranne ' + (S.squadre ? 'alla ' + minuscola(S.ped[S.turno].n) : mio ? 'a te' : 'a ' + n) + '.'],
+      beffa: ['Beffa!', 'Un punto a tutti, tranne ' + (S.squadre ? 'alla ' + minuscola(S.ped[S.turno].n) : mio ? 'a te' : a_(n)) + '.'],
       polvere: ['Solo polvere', 'Dentro non c\'era niente.'] }[e.premio];
   }
   // «Scegli il dado»: il tasto non spende, apre le sei facce; si paga toccando il numero. Si chiude se cambia il passo o c'e' pausa.
@@ -1732,33 +1739,40 @@ const Gioco = (function () {
       })), el('button', { onclick: () => { facceDa = null; ridisegna(); } }, 'Annulla'));
   }
   const costo = n => el('span', { class: 'costo' }, moneta(18), String(n));
-  // All'inizio della partita, una volta sola: come si guadagna, come si spende, dove si rilegge.
+  // All'inizio della partita, una volta sola: che cosa si fa fuori turno, come si spende, le sorprese, dove si rilegge.
   function presenta() {
-    if (!S.salva || S.giro !== 1 || presentato === sess.g || G.indice(S, io) < 0 || !$('imposta').classList.contains('nascosto')) return;
+    if (S.giro !== 1 || presentato === sess.g || G.indice(S, io) < 0 || !$('imposta').classList.contains('nascosto')) return;
     presentato = sess.g;
     const segno = (c, x) => svg('svg', { width: 44, height: 44, viewBox: '-15 -15 30 30', 'aria-hidden': 'true' }, svg('circle', { r: 14, fill: c }), x);
     const scritta = x => svg('text', { y: 6, 'text-anchor': 'middle', 'font-size': 17, 'font-weight': 800, fill: '#10121a' }, x);
     const chiudi = () => { $('imposta').classList.add('nascosto'); $('imposta').replaceChildren(); };
-    $('imposta').replaceChildren(el('div', { class: 'carta', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Il Salvadanaio' }, el('h2', null, 'Si gioca con il Salvadanaio'),
+    $('imposta').replaceChildren(el('div', { class: 'carta', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Prima di cominciare' }, el('h2', null, 'Prima di cominciare'),
       el('div', { class: 'passi3' },
-        el('div', null, moneta(44), el('p', null, el('b', null, 'Rispondi giusto quando tocca agli altri'), ': guadagni 1 punto, 2 se c\'è in palio uno spicchio. Al massimo ne tieni 10.')),
-        el('div', null, dado(5), el('p', null, el('b', null, 'Spendili nel tuo turno, in basso'), ': scegli il numero del dado (5 punti) o togli due risposte (3 punti).')),
-        el('div', null, segno('#e6e9f2', scritta('?')), el('p', null, el('b', null, 'Il «?» in alto'), ' ha tutte le regole, quando vuoi.'))),
+        S.altri && el('div', null, S.salva ? moneta(44) : segno('#3ddc84', scritta('!')), el('p', null, el('b', null, 'Rispondi anche quando tocca agli altri'), S.salva ? ': se è giusta guadagni 1 punto, 2 se c\'è in palio uno spicchio.' : ': in segreto, e conta per i premi finali.')),
+        S.salva && el('div', null, dado(5), el('p', null, el('b', null, 'Spendili nel tuo turno, in basso'), ': scegli il numero del dado (5 punti) o togli due risposte (3).')),
+        el('div', null, segnoGirone('casella', 44), el('p', null, el('b', null, 'Ogni girone una sorpresa'), ': quando tutti hanno giocato un turno, cambia qualcosa.')),
+        el('div', null, segno('#e6e9f2', scritta('?')), el('p', null, el('b', null, 'Il «?» in alto'), ' ha tutte le regole.'))),
       el('button', { class: 'primo', onclick: chiudi }, 'Ho capito')));
     $('imposta').classList.remove('nascosto'); $('imposta').scrollTop = 0;
   }
 
   function vibra() { try { navigator.vibrate && navigator.vibrate(120); } catch { } }
 
-  // Chi deve toccare e non lo fa da 25 secondi vede "Tocca a te". Nella domanda finale tocca agli avversari.
-  let richiamato = false;
+  // Se chi deve tirare, muovere o scegliere non tocca niente da 10 secondi, ogni telefono lo dice una volta sola:
+  // «Tocca a te» sul suo, «Tocca ad Anna» sugli altri. Mai durante domande e voti (hanno gia' il loro tempo), in pausa o sopra un altro avviso.
+  const INATTIVO = 10000;
+  let ultimoTocco = 0, richiamo = { passo: -1, t: 0 };
+  for (const e of ['pointerdown', 'keydown']) document.addEventListener(e, () => { ultimoTocco = Date.now(); }, true);
+  const altroAvviso = () => annuncioSu() || !!scena || !$('imposta').classList.contains('nascosto') || ['festa', 'nota'].some(x => $(x).classList.contains('su'));
   function richiama() {
-    const mia = S ? G.indicePed(S, io) : -1;
-    const tocca = !!S && mia >= 0 && !inCammino() && (siVota() ? mia !== S.turno && !S.risp.includes(io)
-      : ['tira', 'muovi', 'categoria'].includes(S.fase) && G.attivo(S) === io);
-    const su = tocca && !S.pausa && !fermo && schermo === 'gioco' && Date.now() - cambioPasso >= 25000, z = $('z-pannello');
-    if (su && !richiamato) vibra();
-    richiamato = su;
+    const ora = Date.now(), z = $('z-pannello'), vale = !!S && !S.pausa && !fermo && schermo === 'gioco' && !inCammino() && (['tira', 'muovi'].includes(S.fase) || S.fase === 'categoria' && !S.cat.fin);
+    const tocca = vale && G.attivo(S) === io;
+    if (vale && richiamo.passo !== S.passo && ora - Math.max(cambioPasso, tocca ? ultimoTocco : 0) >= INATTIVO && !altroAvviso()) {
+      richiamo = { passo: S.passo, t: ora };
+      suona('turno');
+      if (tocca) vibra(); else nota('Tocca ' + a_(nomeDi(G.attivo(S))), 4000);
+    }
+    const su = tocca && richiamo.passo === S.passo && ultimoTocco < richiamo.t; // resta acceso finche' non tocca
     if (z) z.classList.toggle('richiamo', su);
     $('richiamo').classList.toggle('nascosto', !(su && z && z.getBoundingClientRect().bottom < 90)); // solo se la carta e' fuori vista
   }
@@ -2021,12 +2035,13 @@ const Gioco = (function () {
       el('ul', { class: 'legenda' }, voci.map(([d, n, x]) => el('li', null, d, el('span', null, el('b', null, n), el('span', { class: 'nota2' }, x))))),
       el('h3', null, 'Per vincere'),
       el('p', null, (G.soglia(s) < 6 ? 'Prendi 3 spicchi di colore diverso' : 'Prendi tutti e 6 gli spicchi') + (s.finale === 'rapido' ? ': vai subito al centro' : ', poi arriva al centro con il tiro esatto') + '. Gli avversari votano la categoria dell\'ultima domanda. Se sbagli non perdi gli spicchi.'),
-      s.altri && el('h3', null, 'Quando non tocca a te'), s.altri && el('p', null, 'Rispondi in segreto sul tuo telefono. Non vinci spicchi, ma ' + (s.salva ? 'guadagni punti per il Salvadanaio.' : 'a fine partita si vede chi ne ha indovinate di più.')),
+      s.altri && el('h3', null, 'Quando non tocca a te'), s.altri && el('p', null, 'Rispondi in segreto sul tuo telefono. Hai almeno 6 secondi, e almeno 3 dopo che ha risposto chi gioca; se avete risposto tutti si va avanti subito. Non vinci spicchi, ma ' + (s.salva ? 'guadagni punti per il Salvadanaio.' : 'conta per i premi finali.')),
       s.salva && el('h3', null, 'Il Salvadanaio'), s.salva && el('p', null, 'Ogni risposta giusta quando non tocca a te vale 1 punto, 2 se chi gioca si gioca uno spicchio. Ne tieni al massimo 10. Nella domanda finale non si spende.'),
       s.salva && el('ul', { class: 'legenda' }, G.spese(s).map(k => el('li', null, el('span', { class: 'numeretto' }, String(G.SPESE[k].p)), el('span', null, el('b', null, G.SPESE[k].n), el('span', { class: 'nota2' }, G.SPESE[k].d))))),
       el('h3', null, 'I gironi'), el('p', null, 'Un girone finisce quando tutti hanno giocato un turno. Il primo è normale, poi arrivano le sorprese.'),
       el('ul', { class: 'legenda' }, (s.salva ? ['casella', 'saldi', 'oro', 'terremoto'] : ['casella', 'terremoto']).map(t => el('li', null, segnoGirone(t, 34), el('span', null, el('b', null, GIRONI[t][0]), el('span', { class: 'nota2' },
         t === 'casella' ? 'Nei gironi pari. Dentro può esserci ' + (s.salva ? '3 punti, ' : '') + 'un volo su uno spicchio che ti manca, due risposte tolte' + (s.salva ? ', un punto a tutti tranne te' : '') + ' o niente. Poi si risponde come sempre.' : t === 'terremoto' ? 'Ogni pedina finisce su una casella vicina, a caso.' : GIRONI[t][1].replace('In questo girone ogni', 'Ogni').replace('In questo girone chi', 'Chi')))))),
+      el('h3', null, 'Alla fine'), el('p', null, 'Oltre alla classifica ci sono i premi: a chi ha risposto meglio, a chi ha fatto più strada, a chi ci ha pensato troppo.'),
       el('button', { class: 'primo', onclick: chiudi }, 'Chiudi')));
     fuori.classList.remove('nascosto'); fuori.scrollTop = 0; document.addEventListener('keydown', esc); testa.focus();
   }
@@ -2408,7 +2423,7 @@ const Gioco = (function () {
     zona('comandi', [ospite, n, q, S.modo, S.finale, S.squadre, S.nsq, S.altri, S.diff, S.salva, nDom], () => {
       const cambia = el('button', { onclick: () => { modifica = true; ridisegna(); } }, 'Cambia nome, colore o animale');
       if (!ospite) return el('section', { class: 'carta' }, el('h2', null, 'Sei dentro'),
-        el('p', { class: 'tenue' }, `Partita ${nomeModo(S.modo).toLowerCase()}, ${nomeFinale(S.finale).toLowerCase()}, ${G.durata(q, S.modo, S.finale)}. Domande: ${nomeLivelli(S.diff)}${S.altri ? '. Rispondono anche gli altri, in segreto' : ''}${S.salva ? '. Con il Salvadanaio' : ''}. Si comincia quando chi ospita dà il via.`),
+        el('p', { class: 'tenue' }, `Partita ${nomeModo(S.modo).toLowerCase()}, ${nomeFinale(S.finale).toLowerCase()}, ${G.durata(q, S.modo, S.finale, S.salva)}. Domande: ${nomeLivelli(S.diff)}${S.altri ? '. Rispondono anche gli altri, in segreto' : ''}${S.salva ? '. Con il Salvadanaio' : ''}. Si comincia quando chi ospita dà il via.`),
         cambia, el('button', { onclick: () => fai('esci') }, 'Esci dalla partita'));
       const sq = el('input', { type: 'checkbox', onchange() { fai('opz', { squadre: this.checked }); } }); sq.checked = S.squadre;
       const altri = el('input', { type: 'checkbox', onchange() { fai('opz', { altri: this.checked }); } }); altri.checked = S.altri;
@@ -2416,7 +2431,7 @@ const Gioco = (function () {
       const quante = el('select', { 'aria-label': 'Numero di squadre', onchange() { fai('opz', { nsq: Number(this.value) }); } },
         [2, 3, 4, 5, 6].map(x => el('option', { value: x, selected: x === S.nsq }, x + ' squadre')));
       return el('section', { class: 'carta' },
-        scelta('modo', 'Durata', MODI, S.modo, 'modo', v => G.durata(q, v, S.finale)),
+        scelta('modo', 'Durata', MODI, S.modo, 'modo', v => G.durata(q, v, S.finale, S.salva)),
         scelta('finale', 'Finale', FINALI, S.finale, 'finale'),
         el('fieldset', null, el('legend', null, 'Difficoltà delle domande'), el('p', { class: 'tenue piccolo', style: 'margin:0 0 4px' }, 'Scegline una o più. Con due scelte escono metà e metà.'),
           LIVELLI.map(([v, n, d]) => {
@@ -2716,7 +2731,8 @@ const Gioco = (function () {
   const nomeDi = pub => { const g = S.gioc[G.indice(S, pub)]; return g ? g.n : ''; };
   const minuscola = t => t[0].toLowerCase() + t.slice(1);
   const chi = p => S.squadre ? 'La ' + minuscola(p.n) : p.n;          // soggetto
-  const aChi = p => S.squadre ? 'alla ' + minuscola(p.n) : 'a ' + p.n;
+  const a_ = n => (/^[aàá]/i.test(n) ? 'ad ' : 'a ') + n;             // ad Anna, a Fra
+  const aChi = p => S.squadre ? 'alla ' + minuscola(p.n) : a_(p.n);
   const pedAccesa = p => p.m.some(q => G.acceso(S, q));
 
   function gioco() {
