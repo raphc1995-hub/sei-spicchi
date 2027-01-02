@@ -256,11 +256,12 @@ input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--accento)}
 .scelti{display:flex;align-items:center;height:24px;margin:6px 0 -1px 2px;--su:-16%}
 .scelti .fig{--l:24px}.scelti .fig+.fig{margin-left:3px}
 @media (min-height:760px){.scelti{height:30px}.scelti .fig{--l:30px}.scelti .reaz{width:32px;height:32px}}
+@media (max-height:700px){.scelti{height:22px;margin:2px 0 -3px 2px}.scelti .fig{--l:22px}.in-esito .scelti .co{bottom:62%}.scelti .reaz{width:25px;height:25px}}
 .scelti .co{bottom:72%}
 .scelti .reaz{left:calc(100% - 3px);top:-2px;width:27px;height:27px}
 .scelti .piu{font-size:14px;font-weight:800;margin-left:6px}
 .fascia{position:relative}.fascia>.slot{right:10px}
-.fascia .slot>.fig{--l:28px}.fascia .slot>.reaz{width:28px;height:28px}
+.fascia .slot .fig{--l:28px}.fascia .slot .reaz{width:28px;height:28px}
 .vola{position:fixed;z-index:9;left:0;top:0;pointer-events:none}
 #z-tasca .punti{position:relative}
 .guadagno{position:absolute;left:30px;bottom:100%;color:var(--accento);font-weight:900;font-size:20px;text-shadow:0 0 4px var(--fondo),0 0 4px var(--fondo);animation:sale 1.6s both}
@@ -272,7 +273,7 @@ input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--accento)}
 .reaz.accanto{position:static;flex:none;width:34px;height:34px;margin:-3px 0}
 .chie{position:relative;flex:none;display:inline-flex}.chie>.reaz{width:32px;height:32px;right:-9px;top:-12px}
 .slot{position:absolute;right:0;top:50%;height:0;display:flex;align-items:center;gap:2px;pointer-events:none}
-.slot>.fig{--l:30px}.slot>.reaz{position:static;width:32px;height:32px}
+.slot .fig{--l:30px}.slot .reaz{position:static;width:32px;height:32px}
 .con-slot{position:relative}.con-slot .slot{right:52px}
 .angolo{position:absolute;left:16px;top:10px;padding:5px 7px;border-radius:24px;background:var(--carta);border:2px solid var(--bordo);display:flex;gap:4px;align-items:center;pointer-events:none}
 .angolo>.fig{--l:32px}.angolo>.reaz{position:static;width:32px;height:32px}
@@ -284,6 +285,20 @@ input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--accento)}
 #z-tasca .facce4.sole{justify-content:space-around}
 #z-tasca.appena button.faccina{opacity:.35}
 #z-tasca button.mia-torta,button.mia-torta{width:auto;min-height:0;min-width:0;padding:0;border:0;background:none;border-radius:50%;flex:none}
+/* cartellini aperti con un tocco: casella del tabellone, i miei spicchi. Si chiudono al tocco seguente, che passa a quello che c'e' sotto */
+.dadino{pointer-events:none}
+.bolla{position:absolute;z-index:2;max-width:250px;padding:9px 13px;border-radius:14px;background:var(--testo);color:var(--scuro);font-size:16px;line-height:1.3;font-weight:600;text-align:center;box-shadow:0 4px 18px rgba(0,0,0,.6);pointer-events:none;animation:appare .15s ease-out both}
+.bolla b{display:flex;align-items:center;justify-content:center;gap:6px;font-size:17px}
+.bolla .quadro{flex:none;width:22px;height:22px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center}
+@keyframes appare{from{transform:scale(.8);opacity:0}}
+#miei{position:fixed;inset:0;z-index:8;display:none;align-items:center;justify-content:center;pointer-events:none;padding:20px}
+#miei.su{display:flex}
+#miei .carta{width:100%;max-width:340px;background:var(--carta2);border:2px solid var(--bordo);box-shadow:0 8px 40px #000;animation:appare .15s ease-out both}
+#miei .lista{display:flex;flex-direction:column;gap:9px}
+#miei .lista>div{display:flex;align-items:center;gap:10px;font-weight:650}
+#miei .quadro{flex:none;width:32px;height:32px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center}
+#miei .manca{color:var(--tenue)}#miei .manca .quadro{background:none!important;border:2px dashed;color:var(--tenue)!important}
+button.mia-torta:active{transform:scale(.93)}
 /* festa per spicchio e vittoria: non ferma i tocchi e sparisce da sola */
 #festa{position:fixed;inset:0;z-index:8;display:none;align-items:center;justify-content:center;pointer-events:none}
 #festa.su{display:flex;animation:festa 1.9s both}
@@ -342,6 +357,7 @@ body.finalissima{background:#07080d}
 <main id="app"></main>
 <div id="richiamo" class="nascosto" aria-hidden="true">Tocca a te</div>
 <div id="annuncio" role="status"></div>
+<div id="miei" role="status"></div>
 <div id="festa" aria-hidden="true"></div>
 <canvas id="coriandoli" aria-hidden="true"></canvas>
 <div id="scena" role="status"></div>
@@ -1755,7 +1771,7 @@ const Gioco = (function () {
       nota(S.pausa ? 'Partita in pausa: il tempo è fermo' : 'Si riprende');
     }
     if (!S || (prima && prima.passo === S.passo)) return;
-    cambioPasso = Date.now(); giro = null;
+    cambioPasso = Date.now(); giro = null; chiudiBolla(); chiudiMiei();
     if (S.fase === 'domanda') $('nota').classList.remove('su');
     if ((S.fase === 'domanda' || S.fase === 'esito') && G.indice(S, io) >= 0) ricorda();
     if (prima && S.passo > prima.passo) {
@@ -2254,6 +2270,8 @@ const Gioco = (function () {
       el('h3', null, 'I gironi'), el('p', null, 'Un girone finisce quando tutti hanno giocato un turno. Il primo è normale, poi arrivano le sorprese.'),
       el('ul', { class: 'legenda' }, (s.salva ? ['casella', 'saldi', 'oro', 'terremoto'] : ['casella', 'terremoto']).map(t => el('li', null, segnoGirone(t, 34), el('span', null, el('b', null, GIRONI[t][0]), el('span', { class: 'nota2' },
         t === 'casella' ? 'Nei gironi pari. Dentro può esserci ' + (s.salva ? '3 punti, ' : '') + 'un volo su uno spicchio che ti manca, due risposte tolte' + (s.salva ? ', un punto a tutti tranne te' : '') + ' o niente. Poi si risponde come sempre.' : t === 'terremoto' ? 'Ogni pedina finisce su una casella vicina, a caso.' : GIRONI[t][1].replace('In questo girone ogni', 'Ogni').replace('In questo girone chi', 'Chi')))))),
+      el('h3', null, 'Da toccare'), el('p', null, 'Una casella ti dice che cos\'è e quanto è lontana. La tua pedina rotonda ti dice quali spicchi hai. Le faccine in basso le vedono tutti.'),
+      el('p', null, 'Chi ne indovina tre di fila porta la corona, finché non sbaglia.'),
       el('h3', null, 'Alla fine'), el('p', null, 'Oltre alla classifica ci sono i premi: a chi ha risposto meglio, a chi ha fatto più strada, a chi ci ha pensato troppo.'),
       el('button', { class: 'primo', onclick: chiudi }, 'Chiudi')));
     fuori.classList.remove('nascosto'); fuori.scrollTop = 0; document.addEventListener('keydown', esc); testa.focus();
@@ -2741,10 +2759,11 @@ const Gioco = (function () {
       return null;
     });
     const centro = spento('#f4f5f9'), stella = svg('g', { class: 'dadino stella' }, G.RUOTA.map((c, j) => svg('path', { d: `M0 0L${f2(punto(20, j * 60 - 30))}L${f2(punto(20, j * 60 + 30))}Z`, fill: G.CAT[c].col, stroke: '#f4f5f9', 'stroke-width': 1.5, style: `--sp:${spento(G.CAT[c].col, centro)};--bo:${centro}` })));
-    const pedine = svg('g'), mete = svg('g'), facce = svg('g'), traccia = svg('g', { class: 'scia' }), mistero = svg('g', { class: 'mistero' }, svg('circle', { r: 12.5, fill: '#8e3df0', stroke: '#fff', 'stroke-width': 2 }), svg('text', { y: 6.2, 'text-anchor': 'middle', 'font-size': 18, 'font-weight': 900, fill: '#fff' }, '?'));
-    tab = { celle, pedine, mete, facce, traccia, mistero, ped: {}, vista: INTERA, mano: null, posti: {}, ostacoli: [],
-      svg: svg('svg', { class: 'tabellone', viewBox: `-180 ${-SU} ${LATO} ${ALTO}`, role: 'group', 'aria-label': 'Tabellone' }, celle, scritte, stella, mistero, traccia, pedine, facce, mete) };
+    const pedine = svg('g'), mete = svg('g'), facce = svg('g'), scelta = svg('path', { d: 'M0 0', fill: 'none', stroke: '#fff', 'stroke-width': 2.6, 'stroke-dasharray': '4 3', 'pointer-events': 'none' }), traccia = svg('g', { class: 'scia' }), mistero = svg('g', { class: 'mistero' }, svg('circle', { r: 12.5, fill: '#8e3df0', stroke: '#fff', 'stroke-width': 2 }), svg('text', { y: 6.2, 'text-anchor': 'middle', 'font-size': 18, 'font-weight': 900, fill: '#fff' }, '?'));
+    tab = { celle, pedine, mete, facce, scelta, traccia, mistero, ped: {}, vista: INTERA, mano: null, posti: {}, ostacoli: [],
+      svg: svg('svg', { class: 'tabellone', viewBox: `-180 ${-SU} ${LATO} ${ALTO}`, role: 'group', 'aria-label': 'Tabellone' }, celle, scritte, stella, scelta, mistero, traccia, pedine, facce, mete) };
     dita(tab.svg);
+    tab.svg.addEventListener('click', ev => { if (!ev.target.closest('.numero')) toccaCasella(ev); else chiudiBolla(); });
     tab.tasto = el('button', { class: 'mini nascosto', onclick() { tab.mano = { passo: S.passo, v: INTERA }; inquadra(); } }, 'Tutto il tabellone');
     tab.aiuto = el('span', { class: 'tenue piccolo' }, matchMedia('(pointer:coarse)').matches ? 'Ingrandisci con due dita' : '');
     zone.vista.e.append(tab.tasto, tab.aiuto);
@@ -2759,6 +2778,62 @@ const Gioco = (function () {
     if (G.spicchioInPalio(S, p, a)) return G.pronto(S) ? '' : 'Vale lo spicchio';
     return k.t === 'S' ? 'Spicchio già preso' : '';
   }
+
+  /* ---------- tocca e leggi ----------
+     Una casella che non e' una meta del tiro dice che cos'e' e quanto e' lontana da me. Non muove mai niente e non ferma i tocchi. */
+  function passiDa(da) { // passi minimi da una casella a tutte le altre
+    const d = { [da]: 0 }; let bordo = [da];
+    while (bordo.length) bordo = bordo.flatMap(x => G.VICINI[x].filter(y => !(y in d) && (d[y] = d[x] + 1)));
+    return d;
+  }
+  const quadro = c => el('span', { class: 'quadro', style: `background:${G.CAT[c].col};color:${G.CAT[c].t}` }, icona(c, 18));
+  let bollaT;
+  function chiudiBolla() {
+    clearTimeout(bollaT); if (!tab) return;
+    tab.scelta.setAttribute('d', 'M0 0'); zone.tab.e.querySelectorAll('.bolla').forEach(x => x.remove());
+  }
+  function toccaCasella(ev) {
+    const t = tab, a = t.celle.indexOf(ev.target), k = G.CASELLE[a], mete = S.fase === 'muovi' && S.dest || [];
+    chiudiBolla();
+    if (a < 0 || mete.includes(a) || inCammino() || S.pausa) return;
+    const q = t.svg.getBoundingClientRect(), v = t.vista, px = ev.clientX - q.left, py = ev.clientY - q.top, x = v.x + (px / q.width - .5) * LATO / v.z, y = v.y + (py / q.height - .5) * ALTO / v.z;
+    if (S.ped.some(p => { const e = t.ped[p.k]; return e && e.qui && Math.hypot(x - e.qui[0] - e.qui[2], y - e.qui[1] - e.qui[3]) < e.r + 2; })) return; // le pedine non si toccano
+    const numeri = mete.map(luogo);
+    if (G.attivo(S) === io && numeri.some(l => Math.hypot(x - l.x, y - l.y) < 27)) return; // voleva la meta e l'ha mancata di poco
+    const mia = S.ped[G.indicePed(S, io)], voi = S.squadre, cosa = [], passi = mia ? passiDa(mia.pos)[a] : 0;
+    if (a === S.gir.cas) cosa.push(el('b', null, 'Casella misteriosa'));
+    else if (k.t === 'T') cosa.push(el('b', null, 'Si tira ancora'));
+    else if (k.t === 'C') cosa.push(el('b', null, 'Centro'), el('div', null, mia && G.pronto(S, S.ped.indexOf(mia)) ? 'Qui c\'è la domanda finale' : 'Scegli tu la categoria'));
+    else {
+      cosa.push(el('b', null, quadro(k.c), (k.t === 'S' ? 'Spicchio di ' : '') + catN(k.c)));
+      if (mia && (k.t === 'S' || S.modo === 'veloce')) cosa.push(el('div', null, mia.sp.includes(k.c) ? (voi ? 'Ce l\'avete già' : 'Ce l\'hai già') : G.pronto(S, S.ped.indexOf(mia)) ? 'Non serve più' : voi ? 'Vi manca' : 'Ti manca'));
+    }
+    if (mia) cosa.push(el('div', null, !passi ? (voi ? 'Siete qui' : 'Sei qui') : (passi === 1 ? 'A 1 passo' : 'A ' + passi + ' passi') + (voi ? ' da voi' : ' da te')));
+    const b = el('div', { class: 'bolla', role: 'status' }, cosa); zone.tab.e.append(b);
+    t.scelta.setAttribute('d', sagoma(a));
+    // sopra o sotto la casella; se copre una meta, dove ne copre di meno
+    const l = luogo(a), X = m => q.width * ((m.x - v.x) * v.z / LATO + .5), Y = m => q.height * ((m.y - v.y) * v.z / ALTO + .5), w = b.offsetWidth, h = b.offsetHeight, s = 20 * v.z * q.width / LATO, ox = q.left - zone.tab.e.getBoundingClientRect().left, basso = q.height - h - 4;
+    const sx = Math.max(16, Math.min(q.width - w - 16, X(l) - w / 2)), su = Math.max(4, Math.min(basso, Y(l) - h - s)), giu = Math.max(4, Math.min(basso, Y(l) + s));
+    const posti = [[sx, su], [sx, giu], [16, 4], [q.width - w - 16, 4], [16, basso], [q.width - w - 16, basso]];
+    const male = ([bx, by]) => [...numeri.map(m => [m, 1]), [l, 2]].reduce((n, [m, p]) => n + (X(m) > bx - 16 && X(m) < bx + w + 16 && Y(m) > by - 16 && Y(m) < by + h + 16 ? p : 0), 0);
+    const meglio = posti.reduce((x, y) => male(y) < male(x) ? y : x);
+    b.style.left = meglio[0] + ox + 'px'; b.style.top = meglio[1] + 'px';
+    t.bollaVista = v; bollaT = setTimeout(chiudiBolla, 4000);
+  }
+  // La mia pedina rotonda, dovunque sia: toccandola si leggono gli spicchi che ho e quelli che mancano.
+  let mieiT, mieiChiuso = 0;
+  function chiudiMiei() { clearTimeout(mieiT); if ($('miei').classList.contains('su')) { mieiChiuso = Date.now(); $('miei').className = ''; $('miei').replaceChildren(); } }
+  document.addEventListener('pointerdown', () => { chiudiMiei(); chiudiBolla(); }, true);
+  function apriMiei() {
+    if (Date.now() - mieiChiuso < 400) return;             // il tocco che l'ha appena chiuso
+    const i = G.indicePed(S, io), p = S.ped[i]; if (!p) return;
+    const voi = S.squadre, riga = (c, manca) => el('div', { class: manca ? 'manca' : '' }, quadro(c), catN(c)), ho = G.RUOTA.filter(c => p.sp.includes(c)), no = G.RUOTA.filter(c => !p.sp.includes(c)), quanti = G.soglia(S) - ho.length;
+    $('miei').replaceChildren(el('div', { class: 'carta' }, ho.length > 0 && el('h3', null, voi ? 'Avete' : 'Hai'), ho.length > 0 && el('div', { class: 'lista' }, ho.map(c => riga(c))),
+      quanti > 0 ? el('h3', null, no.length > quanti ? (voi ? 'Ve ne ' : 'Te ne ') + (quanti === 1 ? 'basta uno di questi' : 'bastano ' + quanti + ' di questi') : voi ? 'Vi mancano' : no.length === 1 ? 'Ti manca' : 'Ti mancano') : el('p', null, 'Gli spicchi ci sono: ora la domanda finale.'),
+      quanti > 0 && el('div', { class: 'lista' }, no.map(c => riga(c, true)))));
+    $('miei').className = 'su'; clearTimeout(mieiT); mieiT = setTimeout(chiudiMiei, 7000);
+  }
+  const miaTorta = (p, i, lato) => i === G.indicePed(S, io) ? el('button', { class: 'mia-torta', 'aria-label': S.squadre ? 'I vostri spicchi' : 'I tuoi spicchi', onclick: apriMiei }, torta(p, i, lato)) : torta(p, i, lato);
 
   /* La pedina e' un segnaposto: la punta sta sul centro della casella, la testa (raggio r) porta colore e iniziale.
      Qui si decide da che parte sta la testa, cosi' che nessuna copra l'iniziale di un'altra: di norma in su; se c'e'
@@ -2870,6 +2945,7 @@ const Gioco = (function () {
   }
   function mostra(t, v) {
     t.vista = v;
+    if (t.bollaVista && Math.abs(v.x - t.bollaVista.x) + Math.abs(v.y - t.bollaVista.y) + 50 * Math.abs(v.z - t.bollaVista.z) > 4) { t.bollaVista = null; chiudiBolla(); } // la vista si e' spostata
     const w = LATO / v.z, h = ALTO / v.z;
     t.svg.setAttribute('viewBox', [v.x - w / 2, v.y - h / 2, w, h].map(x => x.toFixed(2)).join(' '));
   }
@@ -2999,7 +3075,7 @@ const Gioco = (function () {
         el('span', { class: 'cresci' }, n.c && etichetta(n.c), d && el('span', { class: 'nota2' + (['Vale lo spicchio', 'Casella misteriosa'].includes(d) ? ' vale' : '') }, d)));
     })));
     zona('elenco', [S.ped, persone, S.turno, S.modo, S.ped.map(inSerie)], () => el('ul', { class: 'elenco', 'aria-label': 'Pedine' },
-      S.ped.map((x, i) => el('li', { class: (i === S.turno ? 'turno' : '') + (pedAccesa(x) ? '' : ' via') }, torta(x, i, 44),
+      S.ped.map((x, i) => el('li', { class: (i === S.turno ? 'turno' : '') + (pedAccesa(x) ? '' : ' via') }, miaTorta(x, i, 44),
         el('span', { class: 'cresci' }, el('span', { class: 'nome' }, x.n), i === mia && (S.squadre ? ' (la tua)' : ' (tu)'),
           !pedAccesa(x) && el('span', { class: 'stacco' }, S.squadre ? ' scollegata' : ' scollegato'),
           S.squadre && el('span', { class: 'nota2' }, x.m.map((q, j) => [j ? ', ' : '', el(j === x.t ? 'strong' : 'span', { class: G.acceso(S, q) ? '' : 'stacco' }, nomeDi(q))]).flat())),
@@ -3010,7 +3086,7 @@ const Gioco = (function () {
     const aperte = facceSu === S.passo, libera = !esito && !mostra1 && !(fila && !sotto), apriFacce = () => el('button', { class: 'apri', 'aria-label': 'Manda una faccina', onclick: () => { facceSu = S.passo; ridisegna(); } }, disegnoFaccina(0));
     zona('tasca', [S.salva, barra, miei(), mostra1 && [utile, no, G.prezzo(S, utile), blocco], esito && [posso, blocco, S.vince], S.gir.tipo, S.passo, S.pausa, aperte, libera, fila && !sotto, libera && mia >= 0 && [S.ped[mia], inSerie(S.ped[mia])]], () => barra && el('div', { class: 'riga' }, aperte
       ? [el('div', { class: 'facce4 sole' }, tastiFacce()), el('button', { class: 'apri', 'aria-label': 'Chiudi le faccine', onclick: () => { facceSu = null; ridisegna(); } }, '✕')]
-      : [libera && torta(S.ped[mia], mia, 44),
+      : [libera && miaTorta(S.ped[mia], mia, 44),
         S.salva && el('span', { class: 'punti', 'aria-label': 'Salvadanaio: ' + puntiDi(miei()) }, moneta(28), String(miei())),
         fila && !sotto && el('span', { id: 'visi' }), libera ? el('div', { class: 'facce4' }, tastiFacce()) : apriFacce(),
         esito && el('button', { id: 'aspetta', class: posso ? '' : 'cresci', onclick: () => manda('aspetta') }, 'Aspetta'),
@@ -3034,7 +3110,7 @@ const Gioco = (function () {
       el('button', { onclick: () => fai('salta') }, `${S.squadre ? p.n + ': tutti scollegati' : p.n + ' è scollegato'}, salta il turno`);
     const mioOra = tocca && (S.fase === 'tira' || S.fase === 'muovi' || S.fase === 'categoria' && !S.cat.fin);
     const carta = (...x) => el('section', { class: 'carta stretta' + (mioOra ? ' mia-ora' : ''), style: mioOra ? '--ped:' + G.COLORI[p.c][1] : null, 'aria-live': 'polite' }, x, salta);
-    const testa = (sotto, ...altro) => el('div', { class: 'riga' }, el('span', { class: 'chie', 'data-chi': G.attivo(S) }, torta(p, S.turno, 54)),
+    const testa = (sotto, ...altro) => el('div', { class: 'riga' }, el('span', { class: 'chie', 'data-chi': G.attivo(S) }, miaTorta(p, S.turno, 54)),
       el('div', { class: 'cresci' }, el('h2', null, titolo), sotto && el('p', { class: 'guida' }, sotto)), altro);
     const dopo = !mioTurno && mia >= 0 && mia === G.succ(S) ? (S.squadre ? 'Siete i prossimi.' : 'Sei il prossimo.') : '';
     if (casellaAperta()) {
@@ -3079,7 +3155,7 @@ const Gioco = (function () {
     const chiRisponde = E ? (tocca ? 'Hai risposto tu' : 'Ha risposto ' + nome) : S.detta !== null ? (tocca ? 'Hai risposto' : nome + ' ha risposto') : tocca ? 'Rispondi tu' : 'Risponde ' + nome;
     const sotto = [S.squadre && !mioTurno && p.n + '.', mioTurno && !E && S.detta === null && S.ev && S.ev.k === 'casella' && S.ev.premio === 'aiutino' && D.via && 'Aiutino: due risposte in meno.', compagni && mioTurno && !E && S.detta === null && 'Consultatevi.', mioTurno && S.detta !== null && 'Un attimo per gli altri.', anchio, !E && dopo].filter(Boolean).join(' ');
     const sopra = [el('div', { class: 'fascia', style: `background:${G.CAT[D.c].col};color:${G.CAT[D.c].t}` }, icona(D.c, 26), el('span', { class: 'cresci' }, G.CAT[D.c].n), D.fin ? el('span', null, 'Finale') : !E && D.punti > 1 && el('span', { style: 'white-space:nowrap' }, mioTurno ? 'Vale lo spicchio' : 'Vale ' + D.punti + ' punti')),
-      el('div', { class: 'riga con-slot' }, torta(p, S.turno, 48), el('div', { class: 'cresci' }, el('h2', null, chiRisponde), sotto && el('p', { class: 'guida' }, sotto),
+      el('div', { class: 'riga con-slot' }, miaTorta(p, S.turno, 48), el('div', { class: 'cresci' }, el('h2', null, chiRisponde), sotto && el('p', { class: 'guida' }, sotto),
         D.voto && !E && el('p', { class: 'tenue piccolo' }, !D.voto.n ? 'Nessun voto: categoria estratta a sorte' : D.voto.sorte ? 'Parità nei voti: categoria estratta a sorte' : D.voto.tot > 1 ? `Categoria votata da ${D.voto.n} su ${D.voto.tot}` : 'Categoria scelta dall\'avversario')),
         mioTurno && el('span', { class: 'slot' }), el('span', { class: 'secondi', id: 'secondi' }, ''))];
     const quesito = el('p', { class: 'domanda' }, D.q);
@@ -3105,8 +3181,8 @@ const Gioco = (function () {
     // in cima chi ha risposto e com'e' andata; «Avanti» sta nella barra in basso, sempre in vista
     return carta(el('div', { class: 'fascia bassa', style: `background:${G.CAT[D.c].col};color:${G.CAT[D.c].t}` }, icona(D.c, 20), el('span', { class: 'cresci' }, G.CAT[D.c].n), D.fin && el('span', null, 'Finale'), el('span', { class: 'slot' })),
       el('div', { class: 'riga' }, ritratto(lui, E.ok ? 'giusta' : 'sbagliata', 0, 48), el('div', { class: 'cresci' }, el('h2', { class: E.ok ? 'buono' : 'male' }, verdetto), el('p', { class: 'guida' }, poi)), el('span', { class: 'secondi', id: 'fra', 'aria-live': 'off' }, '')),
-      solo && el('p', { class: 'solo' }, solo),
-      mio && el('div', { class: 'riga mio ' + (mio.i === E.giusta ? 'buono' : 'male') }, mio.i === E.giusta && S.salva && moneta(22), el('b', null, mio.i !== E.giusta ? 'La tua era sbagliata' : 'La tua era giusta' + (!S.salva ? '' : mio.pt ? ': +' + puntiDi(mio.pt) : ': salvadanaio pieno'))),
+      solo && el('p', { class: 'solo' }, solo + (E.solo.p === io && mio && mio.pt ? ' +' + puntiDi(mio.pt) : '')),
+      mio && !(solo && E.solo.p === io) && el('div', { class: 'riga mio ' + (mio.i === E.giusta ? 'buono' : 'male') }, mio.i === E.giusta && S.salva && moneta(22), el('b', null, mio.i !== E.giusta ? 'La tua era sbagliata' : 'La tua era giusta' + (!S.salva ? '' : mio.pt ? ': +' + puntiDi(mio.pt) : ': salvadanaio pieno'))),
       el('p', { class: 'domanda' }, D.q), el('div', { class: 'opzioni' }, D.o.map((o, i) => {
         const giusta = i === E.giusta, scelta = i === E.scelta, conta = x => (x === io ? 2 : 0) + (x === E.chi ? 1 : 0); // io e chi giocava non finiscono mai nel «+4»
         const lista = [...(scelta && E.chi ? [E.chi] : []), ...E.altri.filter(x => x.i === i).map(x => x.p)].sort((a, b) => conta(b) - conta(a)), vede = lista.length > 5 ? lista.slice(0, 5) : lista;
