@@ -1620,7 +1620,8 @@ const Gioco = (function () {
     if (S.fase === 'domanda') dura = Math.min(dura, S.scade - G.TEMPO - (S.legge ? G.LETTURA : 0) - oraHost());
     if (dura < 250) return;
     cam = Math.min(cam, dura);
-    const mio = giro = { passo: S.passo, k, strada, dado: prima.dado, cam, aperta, svela: Date.now() + cam, fino: Date.now() + dura }; // cam: la camminata; poi, se c'e', la casella aperta
+    const ero = prima.gioc.find(g => g.p === io);
+    const mio = giro = { passo: S.passo, punti: ero ? ero.pt : null, k, strada, dado: prima.dado, cam, aperta, svela: Date.now() + cam, fino: Date.now() + dura }; // cam: la camminata; poi, se c'e', la casella aperta
     if (aperta) setTimeout(() => { if (giro === mio) { suona(S.ev.premio === 'polvere' ? 'sbagliato' : 'spicchio'); ridisegna(); } }, cam + 5);
     setTimeout(fineCammino, dura + 5);
     scrollTo(0, 0);
@@ -1768,8 +1769,9 @@ const Gioco = (function () {
   // I miei punti volano dalla risposta giusta al salvadanaio, sopra a tutto, senza spostare niente.
   function monetaVola(pt) {
     const da = document.querySelector('.opzione.giusta .lettera'), a = document.querySelector('#z-tasca .punti svg'), passo = S.passo;
-    if (!da || !a) return;
-    const arrivo = () => { const c = document.querySelector('#z-tasca .punti'); if (!c || S.passo !== passo) return; const p = el('span', { class: 'guadagno', 'aria-hidden': 'true' }, '+' + pt); c.append(p); setTimeout(() => p.remove(), 1600); suona('moneta'); };
+    const conta = () => { if (inVolo && inVolo.passo === passo) inVolo = null; segnaPunti(); };
+    if (!da || !a) return conta();
+    const arrivo = () => { conta(); const c = document.querySelector('#z-tasca .punti'); if (!c || S.passo !== passo) return; const p = el('span', { class: 'guadagno', 'aria-hidden': 'true' }, '+' + pt); c.append(p); setTimeout(() => p.remove(), 1600); suona('moneta'); };
     if (menoMoto.matches || document.hidden || !a.animate) return arrivo();
     const r = da.getBoundingClientRect(), q = a.getBoundingClientRect(), P = (x, y, s) => `translate(${x}px,${y}px) scale(${s})`;
     for (let i = 0; i < Math.min(pt, 4); i++) {
@@ -1824,6 +1826,7 @@ const Gioco = (function () {
     if (prima && S.passo > prima.passo) {
       avviaCammino(prima); segnaCorone(prima); festeggia(); suoniDelPasso(prima);
       const mio = S.fase === 'esito' && S.salva && !scena && S.esito.altri.find(x => x.p === io && x.pt > 0), passo = S.passo;
+      inVolo = mio ? { passo, pt: mio.pt } : null;
       if (mio) setTimeout(() => { if (S && S.passo === passo) monetaVola(mio.pt); }, S.esito.preso ? 2300 : 500); // dopo la festa dello spicchio
     }
     voceDelPasso();
@@ -1835,7 +1838,15 @@ const Gioco = (function () {
 
   /* ---------- Salvadanaio: barra, facce del dado, avvisi ---------- */
   const puntiDi = n => n + (n === 1 ? ' punto' : ' punti');
-  const miei = () => { const g = S && S.gioc[G.indice(S, io)]; return g ? g.pt : 0; };
+  // Il totale non anticipa niente: resta quello di prima finche' la casella misteriosa non si apre e finche' la moneta dell'esito non arriva.
+  let inVolo = null;                                     // { passo, pt }: punti gia' miei che si devono ancora veder arrivare
+  const miei = () => {
+    const g = S && S.gioc[G.indice(S, io)]; if (!g) return 0;
+    if (inCammino() && giro.aperta && !casellaAperta() && giro.punti !== null) return giro.punti;
+    return inVolo && inVolo.passo === S.passo ? g.pt - inVolo.pt : g.pt;
+  };
+  // sul posto: ridisegnare la barra mangerebbe un tocco in corso
+  function segnaPunti() { const e = $('quanti'), t = String(miei()); if (e && e.textContent !== t) { e.textContent = t; e.parentNode.setAttribute('aria-label', 'Salvadanaio: ' + puntiDi(miei())); } }
   const moneta = lato => svg('svg', { width: lato, height: lato, viewBox: '-12 -12 24 24', 'aria-hidden': 'true' },
     svg('circle', { r: 10.5, fill: '#ffd23f', stroke: '#10121a', 'stroke-width': 1.5 }), svg('circle', { r: 7.2, fill: 'none', stroke: '#b88600', 'stroke-width': 1.5 }), svg('path', { d: 'M0 0L0 -5.4A5.4 5.4 0 0 1 4.7 2.7Z', fill: '#b88600' }));
   function racconta(e) {
@@ -3150,16 +3161,16 @@ const Gioco = (function () {
     document.body.classList.toggle('con-tasca', barra); document.body.classList.toggle('in-esito', esito);
     // le faccine: tutte e quattro dove la barra e' libera, altrimenti dietro a un tasto che le apre al posto della barra
     const aperte = facceSu === S.passo, libera = !esito && !mostra1 && !(fila && !sotto), apriFacce = () => el('button', { class: 'apri', 'aria-label': 'Manda una faccina', onclick: () => { facceSu = S.passo; ridisegna(); } }, disegnoFaccina(0));
-    zona('tasca', [S.salva, barra, miei(), mostra1 && [utile, no, G.prezzo(S, utile), blocco], esito && [posso, blocco, S.vince], S.gir.tipo, S.passo, S.pausa, aperte, libera, fila && !sotto, libera && mia >= 0 && [S.ped[mia], inSerie(S.ped[mia])]], () => barra && el('div', { class: 'riga' }, aperte
+    zona('tasca', [S.salva, barra, mostra1 && [utile, no, G.prezzo(S, utile), blocco], esito && [posso, blocco, S.vince], S.gir.tipo, S.passo, S.pausa, aperte, libera, fila && !sotto, libera && mia >= 0 && [S.ped[mia], inSerie(S.ped[mia])]], () => barra && el('div', { class: 'riga' }, aperte
       ? [el('div', { class: 'facce4 sole' }, tastiFacce()), el('button', { class: 'apri', 'aria-label': 'Chiudi le faccine', onclick: () => { facceSu = null; ridisegna(); } }, '✕')]
       : [libera && miaTorta(S.ped[mia], mia, 44),
-        S.salva && el('span', { class: 'punti', 'aria-label': 'Salvadanaio: ' + puntiDi(miei()) }, moneta(28), String(miei())),
+        S.salva && el('span', { class: 'punti', 'aria-label': 'Salvadanaio: ' + puntiDi(miei()) }, moneta(28), el('span', { id: 'quanti' }, String(miei()))),
         fila && !sotto && el('span', { id: 'visi' }), libera ? el('div', { class: 'facce4' }, tastiFacce()) : apriFacce(),
         esito && el('button', { id: 'aspetta', class: posso ? '' : 'cresci', onclick: () => manda('aspetta') }, 'Aspetta'),
         esito && posso && el('button', { class: 'cresci primo', disabled: blocco, onclick: () => fai('avanti') }, S.vince !== null ? 'Classifica' : 'Avanti'),
         mostra1 && el('button', { class: 'cresci' + (no ? '' : ' primo'), disabled: !!no || blocco, onclick: () => { if (utile === 'scegli') { facceDa = S.passo; ridisegna(); scrollTo(0, 0); } else manda('spendi', { k: utile }); } },
           el('span', null, G.SPESE[utile].n, no && el('span', { class: 'nota2' }, no)), costo(G.prezzo(S, utile)))]));
-    misuraParte(); visi(); segnaAttesa(); mettiFacce();
+    segnaPunti(); misuraParte(); visi(); segnaAttesa(); mettiFacce();
     presenta();
     battiTempo(); richiama();
   }
