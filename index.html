@@ -541,10 +541,17 @@ const Gioco = (function () {
     S.gioc[indice(S, pub)].pt -= prezzo(S, k);
     if (k === 'meta') togliDue(H, rnd);
     else {
+      H.pagato = { p: pub, n: prezzo(S, k) };            // finche' non muove
       S.ri = false; S.fatto = true; evento(S, k, pub, S.ped[S.turno].k, { d: m.d });
       muovibile(S, m.d);
     }
     return true;
+  }
+  // Turno saltato dopo aver pagato il dado e prima di muovere: i punti tornano indietro.
+  function rimborsa(H) {
+    const x = H.pagato, g = x && H.S.fase === 'muovi' && H.S.gioc[indice(H.S, x.p)];
+    if (g) g.pt = Math.min(TASCA, g.pt + x.n);
+    H.pagato = null;
   }
   function muovibile(S, n) { S.dado = n; S.dest = destinazioni(S.ped[S.turno].pos, n); vai(S, 'muovi'); }
   // Che cosa raggiunge la pedina di turno con il numero n: gli spicchi che le mancano, o il centro quando li ha tutti.
@@ -616,7 +623,7 @@ const Gioco = (function () {
     const H = {
       code, b, host: pub, giusta: null, scelta: null, segrete: {}, usate: {}, via: null, vivo: 0, modoMano: false,
       S: { v: 4, rev: 1, passo: 1, fase: 'sala', host: pub, modo: 'classica', finale: 'rapido', squadre: false, nsq: 2, altri: true, diff: 0, salva: true, giro: 0, gir: nuovoGir(), ev: null,
-        gioc: [], ped: [], turno: 0, ri: false, fatto: false, cat: null, dado: null, dest: null, dom: null, scade: null, legge: false, detta: null, asp: false, pausa: false, risp: [], esito: null, vince: null, premi: null }
+        gioc: [], ped: [], turno: 0, ri: false, fatto: false, cat: null, dado: null, dest: null, dom: null, scade: null, legge: false, inizio: null, detta: null, asp: false, pausa: false, risp: [], esito: null, vince: null, premi: null }
     };
     entra(H, pub, { n: nome, c: col, a: ani });
     return H;
@@ -693,7 +700,8 @@ const Gioco = (function () {
   function vai(S, fase) { S.fase = fase; S.passo++; }
 
   function pulisciTurno(H) {
-    Object.assign(H.S, { ri: false, cat: null, dado: null, dest: null, dom: null, scade: null, legge: false, detta: null, asp: false, pausa: false, risp: [], esito: null });
+    Object.assign(H.S, { ri: false, cat: null, dado: null, dest: null, dom: null, scade: null, legge: false, inizio: null, detta: null, asp: false, pausa: false, risp: [], esito: null });
+    H.pagato = null;
     H.giusta = H.scelta = null; H.segrete = {};
   }
   // Nella squadra gioca il membro di turno; se e' scollegato, il primo compagno collegato dopo di lui.
@@ -799,6 +807,7 @@ const Gioco = (function () {
     H.giusta = ord.indexOf(d.r);                       // resta solo nel telefono di chi ospita
     H.segrete = {}; H.scelta = null; S.risp = []; S.asp = false; S.detta = null;
     S.legge = !!H.leggo;                               // H.leggo: il telefono di chi ospita leggera' la domanda
+    S.inizio = ora;                                    // quando compare la domanda
     S.scade = ora + TEMPO + (S.legge ? LETTURA : 0);
     vai(S, 'domanda');
   }
@@ -809,9 +818,9 @@ const Gioco = (function () {
     return k.c && (k.t === 'S' || S.modo === 'veloce') && !p.sp.includes(k.c) ? k.c : null;
   }
 
-  /* Chi e' fuori turno ha almeno 6 secondi dall'inizio del tempo (comparsa della domanda, o fine della lettura a voce)
+  /* Chi e' fuori turno ha almeno 6 secondi dalla comparsa della domanda (la lettura a voce non li allunga)
      e almeno 3 dopo la risposta di chi e' di turno. Se hanno gia' risposto tutti i presenti si va avanti subito. */
-  const chiusura = S => Math.max(S.scade - TEMPO + RESPIRO, S.detta + DOPO);
+  const chiusura = S => Math.max(S.inizio + RESPIRO, S.detta + DOPO);
   const rispostoTutti = S => !S.altri || votanti(S).every(q => S.risp.includes(q) || !acceso(S, q));
   function rispondi(H, pub, i, ora) {
     H.scelta = { p: pub, i, ms: H.S.legge ? 0 : Math.max(0, Math.min(TEMPO, ora - H.S.scade + TEMPO)) }; H.S.detta = ora;
@@ -837,8 +846,8 @@ const Gioco = (function () {
     const altri = S.gioc.filter(g => g.p in H.segrete).map(g => ({ p: g.p, i: H.segrete[g.p], pt: H.segrete[g.p] === H.giusta ? paga(S, g) : 0 }));
     altri.forEach(x => segna(S.gioc[indice(S, x.p)], x.i === H.giusta));
     // «Solo tu»: almeno 5 presenti e almeno 4 risposte, compresa quella di chi e' di turno
-    const date = [...altri.map(x => ({ p: x.p, sa: x.i === H.giusta })), ...(io && H.scelta ? [{ p: io.p, sa: ok }] : [])];
-    const solo = S.gioc.filter(g => g.on).length < 5 || date.length < 4 ? null : [true, false].map(v => date.filter(x => x.sa === v)).filter(l => l.length === 1).map(l => l[0])[0] || null;
+    const date = [...altri.map(x => ({ p: x.p, sa: x.i === H.giusta })), ...(io ? [{ p: io.p, sa: ok }] : [])]; // il tempo scaduto conta come sbagliato
+    const solo = S.gioc.filter(g => g.on).length < 5 || date.length - (H.scelta ? 0 : 1) < 4 ? null : [true, false].map(v => date.filter(x => x.sa === v)).filter(l => l.length === 1).map(l => l[0])[0] || null;
     // chi: la persona che ha risposto nel suo turno; altri: chi ha scelto che cosa e quanti punti gli sono entrati
     S.esito = { chi: io && H.scelta ? io.p : null, scelta, giusta: H.giusta, ok, preso, centro, altri, solo };
     if (preso) evento(S, 'spicchio', S.esito.chi || '', p.k, { c: preso, ultimo: pronto(S) });
@@ -864,10 +873,10 @@ const Gioco = (function () {
     turista: { n: 'Turista', min: 20, v: g => g.s.pas, d: v => `Più strada di tutti: ${v} caselle.` },
     gloria: { n: 'A un passo dalla gloria', min: 1, v: (g, S) => { // a chi non ha vinto mancava la sola domanda finale (2) o un solo spicchio (1)
       const i = indicePed(S, g.p), p = S.ped[i]; return !p || i === S.vince ? null : Math.max(0, 2 - soglia(S) + Math.min(soglia(S), p.sp.length));
-    }, d: v => v === 2 ? 'Mancava solo la domanda finale.' : 'Mancava un solo spicchio.' },
+    }, d: v => v === 2 ? 'Aveva tutti gli spicchi.' : 'Mancava un solo spicchio.' },
     caso: { n: 'Ha tirato a caso', min: 60, v: g => g.s.ris < 6 ? null : 100 * (g.s.ris - g.s.giu) / g.s.ris, d: (v, g) => `${g.s.giu || 'Nessuna'} ${g.s.giu === 1 ? 'giusta' : 'giuste'} su ${g.s.ris}.`.replace('Nessuna giuste', 'Nessuna giusta') },
     filosofo: { n: 'Filosofo', min: 10, v: g => g.s.nt < 3 ? null : Math.round(g.s.tem / g.s.nt / 1000), d: v => `In media ${v} secondi per rispondere.` },
-    paperone: { n: 'Zio Paperone', min: 5, v: (g, S) => S.salva ? g.pt : null, d: v => `${v} punti mai spesi.` }
+    paperone: { n: 'Zio Paperone', min: 8, v: (g, S) => S.salva ? g.pt : null, d: v => `${v} punti mai spesi.` }
   };
   const FRASI = ['Ha fatto numero', 'Era qui per gli snack', 'Non pervenuto', 'Ha tenuto calda la sedia', 'Ci ha messo la faccia, e basta', 'Solo di compagnia'];
   // Si decidono una volta sola, nel telefono di chi ospita: { p, x: [premio, spiegazione], f: numero della frase per chi resta senza }
@@ -885,9 +894,10 @@ const Gioco = (function () {
   }
 
   // Toglie una persona, in sala o a partita iniziata, tenendo coerenti pedine, turno e vincitore.
-  function togli(H, pub, rnd) {
+  function togli(H, pub, rnd, ora) {
     const S = H.S, i = indice(S, pub);
     if (i < 0 || pub === H.host || S.fase === 'fine' || S.fase === 'chiusa') return false;
+    if (H.scelta && H.scelta.p === pub) risolvi(H, ora);  // aveva gia' risposto: l'esito resta a nome suo, non passa a un compagno
     S.gioc.splice(i, 1);
     delete H.segrete[pub]; S.risp = S.risp.filter(x => x !== pub);
     if (S.esito) { S.esito.altri = S.esito.altri.filter(x => x.p !== pub); if (S.esito.chi === pub) S.esito.chi = null; if (S.esito.solo && S.esito.solo.p === pub) S.esito.solo = null; }
@@ -943,7 +953,7 @@ const Gioco = (function () {
     }
     const s = { v: 4, rev: m.rev, passo: m.passo, fase: m.fase, host: m.host, modo: m.modo, finale: m.finale, squadre: !!m.squadre, nsq: m.nsq, altri: !!m.altri, diff: m.diff,
       salva: !!m.salva && !!m.altri, giro: int(m.giro, 0, M) ? m.giro : 0, gir: nuovoGir(), ev: null,
-      gioc, ped: [], turno: 0, ri: !!m.ri, fatto: !!m.fatto, cat: null, dado: null, dest: null, dom: null, scade: null, legge: false, detta: null, asp: false, pausa: false, risp: [], esito: null, vince: null, premi: null };
+      gioc, ped: [], turno: 0, ri: !!m.ri, fatto: !!m.fatto, cat: null, dado: null, dest: null, dom: null, scade: null, legge: false, inizio: null, detta: null, asp: false, pausa: false, risp: [], esito: null, vince: null, premi: null };
     if (s.fase === 'sala' || s.fase === 'chiusa') return s;
     s.pausa = !!m.pausa && s.fase !== 'fine';
     if (!Array.isArray(m.ped) || !m.ped.length || m.ped.length > MAXG) return null;
@@ -1009,7 +1019,7 @@ const Gioco = (function () {
       // risponde in segreto solo chi c'e', contato una volta sola, e mai la pedina di turno
       const segreti = x => Array.isArray(x) && (s.altri || !x.length) && new Set(x).size === x.length &&
         x.every(p => gioc.some(g => g.p === p) && !s.ped[s.turno].m.includes(p));
-      if (s.fase === 'domanda') { if (!segreti(m.risp)) return null; s.risp = m.risp.slice(); s.legge = !!m.legge; s.detta = int(m.detta, 0, M) ? m.detta : null; }
+      if (s.fase === 'domanda') { if (!segreti(m.risp)) return null; s.risp = m.risp.slice(); s.legge = !!m.legge; s.detta = int(m.detta, 0, M) ? m.detta : null; s.inizio = int(m.inizio, 0, M) ? m.inizio : s.scade - TEMPO; }
       else {
         if (!e || !int(e.giusta, 0, 3) || !(e.scelta === null || int(e.scelta, 0, 3)) || !(e.preso === null || cat(e.preso))) return null;
         if (!Array.isArray(e.altri) || !e.altri.every(x => x && int(x.i, 0, 3)) || !segreti(e.altri.map(x => x.p))) return null;
@@ -1053,17 +1063,18 @@ const Gioco = (function () {
     }
     if (ospite) switch (m.t) {
       case 'opz': return opzioni(H, m, rnd);
-      case 'togli': return togli(H, m.p, rnd);
+      case 'togli': return togli(H, m.p, rnd, ora);
       case 'avvia': return (S.fase === 'sala' || S.fase === 'fine') && avvia(H, dom, rnd);
       case 'sala': if (S.fase === 'sala' || S.fase === 'chiusa') return false; pulisciTurno(H); S.ped = []; S.turno = 0; S.vince = S.premi = null; vai(S, 'sala'); return true;
       case 'concludi':                                   // si smette qui: classifica con gli spicchi presi finora
         if (!IN_CORSO.includes(S.fase) && S.fase !== 'esito') return false;
-        saldo(H); pulisciTurno(H); premia(S, rnd); vai(S, 'fine'); return true;
+        if (S.detta !== null) risolvi(H, ora); else saldo(H); // chi ha gia' risposto si tiene quello che ha vinto
+        pulisciTurno(H); premia(S, rnd); vai(S, 'fine'); return true;
       case 'chiudi': pulisciTurno(H); vai(S, 'chiusa'); return true;
       case 'salta':
-        if (m.passo !== S.passo || !IN_CORSO.includes(S.fase)) return false;
+        if (S.pausa || m.passo !== S.passo || !IN_CORSO.includes(S.fase)) return false;
         if (S.detta !== null) { risolvi(H, ora); return true; } // ha gia' risposto: si smette di aspettare gli altri
-        saldo(H); passa(H, rnd); return true;
+        saldo(H); rimborsa(H); passa(H, rnd); return true;
       case 'pausa': {                                    // il tempo si ferma; alla ripresa si restituisce tutto
         if (!!m.on === !!S.pausa || (m.on && ((!IN_CORSO.includes(S.fase) && S.fase !== 'esito') || S.vince !== null))) return false;
         S.pausa = !!m.on; H.via = null;
@@ -1071,6 +1082,7 @@ const Gioco = (function () {
         const ferma = Math.max(0, ora - (H.pausaDa || ora));
         if (S.scade !== null) S.scade += ferma;
         if (S.detta !== null) S.detta += ferma;
+        if (S.inizio !== null) S.inizio += ferma;
         if (S.legge) { S.legge = false; S.scade = Math.min(S.scade, ora + TEMPO); } // la voce si era interrotta
         return true;
       }
@@ -1095,7 +1107,7 @@ const Gioco = (function () {
         if (!tocca || S.fase !== 'muovi' || !S.dest.includes(m.a)) return false;
         const passi = S.dado;
         S.gioc[io].s.pas += passi;
-        p.pos = m.a; S.dest = null; S.dado = null;
+        p.pos = m.a; S.dest = null; S.dado = null; H.pagato = null;
         const premio = m.a === S.gir.cas ? apri(H, pub, rnd) : null, k = CASELLE[p.pos]; // il passaggio sposta ancora la pedina
         if (k.t === 'T') ritira(H);
         else if (k.t === 'C') { if (pronto(S)) apriVoto(H, CHIAVI, 1, null); else { S.cat = { fin: false }; vai(S, 'categoria'); } }
@@ -1143,7 +1155,7 @@ const Gioco = (function () {
     let cambiato = false;
     if (S.pausa) { H.vivo = ora; H.via = null; return false; }
     if (S.fase === 'domanda' || S.fase === 'esito') {
-      if (reso) { S.scade += reso; if (S.detta !== null) S.detta += reso; cambiato = true; }
+      if (reso) { S.scade += reso; if (S.detta !== null) S.detta += reso; if (S.inizio !== null) S.inizio += reso; cambiato = true; }
       if (S.legge && ora >= S.scade - TEMPO) { S.legge = false; cambiato = true; }
       if (S.fase === 'domanda' && (S.detta === null ? ora > S.scade + TOLLERANZA : rispostoTutti(S) || ora >= chiusura(S) + GRAZIA)) { risolvi(H, ora); cambiato = true; }
       else if (S.fase === 'esito' && ora >= S.scade) { prosegui(H, rnd); cambiato = true; }
@@ -1165,7 +1177,7 @@ const Gioco = (function () {
     if (!p || !(IN_CORSO.includes(S.fase) || S.fase === 'esito') || p.m.some(q => acceso(S, q))) { H.via = null; return false; }
     if (!H.via || H.via.p !== a) H.via = { p: a, da: ora };
     if (ora - H.via.da < ASSENTE || S.fase === 'domanda' || S.fase === 'esito') return false;
-    H.via = null; passa(H, rnd);
+    H.via = null; rimborsa(H); passa(H, rnd);
     return true;
   }
 
@@ -2388,6 +2400,7 @@ const Gioco = (function () {
     LS.set('ss.ultima', JSON.stringify({ g: sess.g, b: sess.b, t: Date.now() }));
     S = JSON.parse(JSON.stringify(H.S));
     battito();
+    if (H.S.legge && agisci(io, { t: 'letta' })) salvaEPubblica(); // la pagina si era chiusa a meta' lettura: la voce non riprende, parte il tempo
     tieniAcceso(); ridisegna(); collegati();
   }
 
@@ -3191,9 +3204,9 @@ const Gioco = (function () {
     const anchio = !segreto || E ? '' : sceltaMia === null ? 'Anche tu, in segreto.' : 'Puoi ancora cambiare.';
     // a tavola la prima cosa da sapere e' chi risponde: pedina e nome in grande; il colore della categoria sta solo nella fascia
     const chiRisponde = E ? (tocca ? 'Hai risposto tu' : 'Ha risposto ' + nome) : S.detta !== null ? (tocca ? 'Hai risposto' : nome + ' ha risposto') : tocca ? 'Rispondi tu' : 'Risponde ' + nome;
-    const sotto = [S.squadre && !mioTurno && p.n + '.', mioTurno && !E && S.detta === null && S.ev && S.ev.k === 'casella' && S.ev.premio === 'aiutino' && D.via && 'Aiutino: due risposte in meno.', compagni && mioTurno && !E && S.detta === null && 'Consultatevi.', mioTurno && S.detta !== null && 'Un attimo per gli altri.', anchio, !E && dopo].filter(Boolean).join(' ');
+    const sotto = [S.squadre && !mioTurno && p.n + '.', mioTurno && !E && S.detta === null && S.ev && S.ev.k === 'casella' && S.ev.premio === 'aiutino' && S.ev.a === p.k && S.ev.cas === p.pos && D.via && 'Aiutino: due risposte in meno.', compagni && mioTurno && !E && S.detta === null && 'Consultatevi.', mioTurno && S.detta !== null && 'Un attimo per gli altri.', anchio, !E && dopo].filter(Boolean).join(' ');
     const vale = !E && !D.fin && G.spicchioInPalio(S, p, p.pos) === D.c && !G.pronto(S), decide = vale && p.sp.length === G.soglia(S) - 1; // giusta = ultimo spicchio
-    const sopra = [el('div', { class: 'fascia', style: `background:${G.CAT[D.c].col};color:${G.CAT[D.c].t}` }, icona(D.c, 26), el('span', { class: 'cresci' }, G.CAT[D.c].n), D.fin ? el('span', null, 'Finale') : decide ? el('span', { class: 'vale-oro' }, mioTurno || D.punti < 2 ? 'Ultimo spicchio' : 'Ultimo: ' + D.punti + ' punti') : !E && D.punti > 1 && el('span', { style: 'white-space:nowrap' }, mioTurno ? 'Vale lo spicchio' : 'Vale ' + D.punti + ' punti')),
+    const sopra = [el('div', { class: 'fascia', style: `background:${G.CAT[D.c].col};color:${G.CAT[D.c].t}` }, icona(D.c, 26), el('span', { class: 'cresci' }, G.CAT[D.c].n), D.fin ? el('span', null, 'Finale') : decide ? el('span', { class: 'vale-oro' }, mioTurno || D.punti < 2 ? 'Ultimo spicchio' : 'Ultimo: ' + D.punti + ' punti') : !E && (mioTurno ? vale : D.punti > 1) && el('span', { style: 'white-space:nowrap' }, mioTurno ? 'Vale lo spicchio' : 'Vale ' + D.punti + ' punti')),
       el('div', { class: 'riga con-slot' }, miaTorta(p, S.turno, 48), el('div', { class: 'cresci' }, el('h2', null, chiRisponde), sotto && el('p', { class: 'guida' }, sotto),
         D.voto && !E && el('p', { class: 'tenue piccolo' }, !D.voto.n ? 'Nessun voto: categoria estratta a sorte' : D.voto.sorte ? 'Parità nei voti: categoria estratta a sorte' : D.voto.tot > 1 ? `Categoria votata da ${D.voto.n} su ${D.voto.tot}` : 'Categoria scelta dall\'avversario')),
         mioTurno && el('span', { class: 'slot' }), el('span', { class: 'secondi', id: 'secondi' }, ''))];
@@ -3206,7 +3219,8 @@ const Gioco = (function () {
           ? el('button', { class: 'opzione' + (i === sceltaMia ? ' mia' : ''), 'aria-pressed': String(i === sceltaMia), onclick: () => rispondiInSegreto(i) }, el('span', { class: 'lettera' }, lett[i]), el('span', { class: 'cresci' }, o), i === sceltaMia && el('span', { class: 'verdetto' }, 'La tua'))
           : el('div', { class: 'opzione' + (tolte.includes(i) ? ' via' : '') }, el('span', { class: 'lettera' }, lett[i]), el('span', { class: 'cresci' }, o)))));
     const prossimo = G.succ(S), tu = mioTurno && !S.squadre, mio = E.altri.find(x => x.p === io);
-    const verdetto = E.scelta === null ? 'Tempo scaduto' : tocca ? (E.ok ? 'Giusta!' : 'Hai sbagliato') : nome + (E.ok ? ': giusta!' : ' ha sbagliato');
+    const uscito = E.scelta !== null && !E.chi, detto = E.chi ? nomeDi(E.chi) : uscito ? chi(p) : nome; // chi ha risposto puo' essere stato tolto dalla squadra
+    const verdetto = E.scelta === null ? 'Tempo scaduto' : tocca && !uscito ? (E.ok ? 'Giusta!' : 'Hai sbagliato') : detto + (E.ok ? ': giusta!' : ' ha sbagliato');
     const tocchera = 'Ora tocca ' + (prossimo === mia && !S.squadre ? 'a te' : aChi(S.ped[prossimo])) + '.';
     let poi = '';
     if (S.vince !== null) poi = tu ? 'Hai vinto la partita.' : chi(p) + ' vince la partita.';
@@ -3219,7 +3233,7 @@ const Gioco = (function () {
     const solo = E.solo && `Solo ${E.solo.p === io ? 'tu' : nomeDi(E.solo.p)} ${E.solo.sa ? 'la' : 'NON la'} ${E.solo.p === io ? 'sapevi' : 'sapeva'}!`;
     // in cima chi ha risposto e com'e' andata; «Avanti» sta nella barra in basso, sempre in vista
     return carta(el('div', { class: 'fascia bassa', style: `background:${G.CAT[D.c].col};color:${G.CAT[D.c].t}` }, icona(D.c, 20), el('span', { class: 'cresci' }, G.CAT[D.c].n), D.fin && el('span', null, 'Finale'), el('span', { class: 'slot' })),
-      el('div', { class: 'riga' }, ritratto(lui, E.ok ? 'giusta' : 'sbagliata', 0, 48), el('div', { class: 'cresci' }, el('h2', { class: E.ok ? 'buono' : 'male' }, verdetto), el('p', { class: 'guida' }, poi)), el('span', { class: 'secondi', id: 'fra', 'aria-live': 'off' }, '')),
+      el('div', { class: 'riga' }, uscito ? torta(p, S.turno, 48) : ritratto(lui, E.ok ? 'giusta' : 'sbagliata', 0, 48), el('div', { class: 'cresci' }, el('h2', { class: E.ok ? 'buono' : 'male' }, verdetto), el('p', { class: 'guida' }, poi)), el('span', { class: 'secondi', id: 'fra', 'aria-live': 'off' }, '')),
       solo && el('p', { class: 'solo' }, solo + (E.solo.p === io && mio && mio.pt ? ' +' + puntiDi(mio.pt) : '')),
       mio && !(solo && E.solo.p === io) && el('div', { class: 'riga mio ' + (mio.i === E.giusta ? 'buono' : 'male') }, mio.i === E.giusta && S.salva && moneta(22), el('b', null, mio.i !== E.giusta ? 'La tua era sbagliata' : 'La tua era giusta' + (!S.salva ? '' : mio.pt ? ': +' + puntiDi(mio.pt) : ': salvadanaio pieno'))),
       el('p', { class: 'domanda' }, D.q), el('div', { class: 'opzioni' }, D.o.map((o, i) => {
@@ -3232,7 +3246,7 @@ const Gioco = (function () {
   }
 
   function strumenti(p, mia) {
-    const inCorso = S.fase !== 'esito', saltabile = sess.host && S.turno !== mia && inCorso, cambio = sess.host && S.squadre && p.m.length > 1 && inCorso;
+    const inCorso = S.fase !== 'esito', saltabile = sess.host && !S.pausa && S.turno !== mia && inCorso, cambio = sess.host && S.squadre && p.m.length > 1 && inCorso;
     zona('strumenti', [S.pausa, pausabile(), saltabile, cambio, p.n, sess.host, S.gioc.map(x => [x.p, x.n])], () => sess.host && el('details', { open: strumentiAperti, ontoggle() { strumentiAperti = this.open; } },
       el('summary', null, 'Chi ospita: pausa, concludi o cambia partita'), el('div', null,
         pausabile() && el('button', { onclick: alternaPausa }, S.pausa ? 'Riprendi la partita' : 'Metti in pausa'),
@@ -3303,8 +3317,9 @@ const Gioco = (function () {
     const s = $('secondi'); if (!s || !S || S.fase !== 'domanda') return;
     const resta = Math.max(0, Math.min(G.TEMPO, (S.detta === null ? S.scade : G.chiusura(S)) - oraHost())), sec = Math.ceil(resta / 1000); // dopo la risposta di chi e' di turno: quanto resta agli altri
     if (sec !== ultimoTic) { ultimoTic = sec; const cuore = S.dom.fin && !S.legge && sec <= 10; s.classList.toggle('cuore', cuore); if (cuore && sec > 0) suona('cuore', sec <= 5); else if (sec > 0 && sec <= 5) suona('tic'); }
-    s.classList.toggle('ascolta', S.legge);
-    s.textContent = S.legge ? 'Ascolta' : String(sec);
+    const ascolta = S.legge && S.detta === null;       // dopo la risposta si vede quanto resta agli altri
+    s.classList.toggle('ascolta', ascolta);
+    s.textContent = ascolta ? 'Ascolta' : String(sec);
     s.classList.toggle('male', resta < 8000);
     $('barra').style.transform = `scaleX(${Math.min(1, resta / (S.detta === null ? G.TEMPO : 6000))})`;
     if (resta === 0) app.querySelectorAll('button.opzione:not(.via):not(.ferma)').forEach(b => { b.disabled = true; });
