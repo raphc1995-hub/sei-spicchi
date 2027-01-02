@@ -865,7 +865,7 @@ const Gioco = (function () {
 
   /* ---------- premi finali ----------
      v = quanto vale per questa persona, o null se non e' in gara; min = soglia sotto cui il premio non ha senso.
-     Lo prende chi ha il valore piu' alto; i pari merito lo prendono tutti; nessun massimo a testa. */
+     Lo prende chi ha il valore piu' alto; i pari merito lo prendono tutti, ma non oltre «pari» persone se c'e'; nessun massimo a testa. */
   const PREMI = {
     enciclopedia: { n: 'Enciclopedia umana', min: 5, v: g => g.s.giu, d: v => `Più risposte giuste di tutti: ${v}.` },
     sotutto: { n: 'So tutto io', min: 3, v: g => g.ind, d: v => `Più risposte giuste quando toccava agli altri: ${v}.` },
@@ -876,18 +876,20 @@ const Gioco = (function () {
     }, d: v => v === 2 ? 'Aveva tutti gli spicchi.' : 'Mancava un solo spicchio.' },
     caso: { n: 'Ha tirato a caso', min: 60, v: g => g.s.ris < 6 ? null : 100 * (g.s.ris - g.s.giu) / g.s.ris, d: (v, g) => `${g.s.giu || 'Nessuna'} ${g.s.giu === 1 ? 'giusta' : 'giuste'} su ${g.s.ris}.`.replace('Nessuna giuste', 'Nessuna giusta') },
     filosofo: { n: 'Filosofo', min: 10, v: g => g.s.nt < 3 ? null : Math.round(g.s.tem / g.s.nt / 1000), d: v => `In media ${v} secondi per rispondere.` },
-    paperone: { n: 'Zio Paperone', min: 8, v: (g, S) => S.salva ? g.pt : null, d: v => `${v} punti mai spesi.` }
+    paperone: { n: 'Zio Paperone', min: 8, pari: 2, v: (g, S) => S.salva ? g.pt : null, d: v => `${v} punti mai spesi.` }
   };
   const FRASI = ['Ha fatto numero', 'Era qui per gli snack', 'Non pervenuto', 'Ha tenuto calda la sedia', 'Ci ha messo la faccia, e basta', 'Solo di compagnia'];
   // Si decidono una volta sola, nel telefono di chi ospita: { p, x: [premio, spiegazione], f: numero della frase per chi resta senza }
+  // Chi ha vinto la partita non riceve mai una di queste frasi.
+  const haVinto = (S, pub) => S.vince !== null && !!S.ped[S.vince] && S.ped[S.vince].m.includes(pub);
   function premia(S, rnd) {
     S.premi = S.gioc.map(g => ({ p: g.p, x: [], f: null }));
     for (const k in PREMI) {
       const v = S.gioc.map(g => PREMI[k].v(g, S)), max = Math.max(...v.map(x => x === null ? -1 : x));
-      if (max >= PREMI[k].min) v.forEach((x, i) => { if (x === max) S.premi[i].x.push([k, PREMI[k].d(x, S.gioc[i])]); });
+      if (max >= PREMI[k].min && v.filter(x => x === max).length <= (PREMI[k].pari || MAXG)) v.forEach((x, i) => { if (x === max) S.premi[i].x.push([k, PREMI[k].d(x, S.gioc[i])]); });
     }
     let mazzo = [];
-    for (const p of S.premi) if (!p.x.length) {        // una frase non torna finche' ce ne sono altre
+    for (const p of S.premi) if (!p.x.length && !haVinto(S, p.p)) { // una frase non torna finche' ce ne sono altre
       if (!mazzo.length) mazzo = FRASI.map((_, i) => i);
       p.f = mazzo.splice(rnd(mazzo.length), 1)[0];
     }
@@ -1186,7 +1188,7 @@ const Gioco = (function () {
       (b.i === S.vince) - (a.i === S.vince) || b.g.sp.length - a.g.sp.length || b.g.ok - a.g.ok || a.i - b.i);
   }
 
-  return { TASCA, PREMI, FRASI, APRE, chiusura, raggiunge, SPESE, spese, prezzo, perche, ANIMALI, CAT, CHIAVI, COLORI, SQUADRE, RUOTA, CASELLE, VICINI, N, CENTRO, MAXG, MAXNOME, TEMPO, LETTURA, VOTO, impronta, pulisciNome, chiave, valide, GRADI, percorso, cammino, soglia,
+  return { TASCA, PREMI, FRASI, haVinto, APRE, chiusura, raggiunge, SPESE, spese, prezzo, perche, ANIMALI, CAT, CHIAVI, COLORI, SQUADRE, RUOTA, CASELLE, VICINI, N, CENTRO, MAXG, MAXNOME, TEMPO, LETTURA, VOTO, impronta, pulisciNome, chiave, valide, GRADI, percorso, cammino, soglia,
     pronto, indice, indicePed, attivo, acceso, succ, quantePedine, spicchioInPalio, destinazioni, statoValido, durata, crea, azione, sostituisci, batti, classifica };
 })();
 </script>
@@ -3323,7 +3325,7 @@ const Gioco = (function () {
     const premi = S.premi ? [...S.premi].sort((a, b) => b.x.length - a.x.length) : [];
     zona('premi', [premi, S.gioc.map(x => [x.p, x.n])], () => premi.length > 0 && [el('h2', { style: 'margin-bottom:8px' }, 'I premi della serata'),
       el('ul', { class: 'elenco premi' }, premi.map(x => { const i = G.indice(S, x.p), g = S.gioc[i]; return g && el('li', null, gettone(g, i), el('div', { class: 'cresci' }, el('span', { class: 'nome' }, g.n), x.p === io && ' (tu)',
-        x.x.map(([k, d]) => el('div', { class: 'premio' }, medaglia(), el('span', null, el('b', null, G.PREMI[k].n), el('span', { class: 'nota2' }, d)))), x.f !== null && el('div', { class: 'frase' }, '«' + G.FRASI[x.f] + '»'))); }))]);
+        x.x.map(([k, d]) => el('div', { class: 'premio' }, medaglia(), el('span', null, el('b', null, G.PREMI[k].n), el('span', { class: 'nota2' }, d)))), G.haVinto(S, x.p) ? !x.x.length && el('div', { class: 'premio' }, el('b', null, 'Campione della serata')) : x.f !== null && el('div', { class: 'frase' }, '«' + G.FRASI[x.f] + '»'))); }))]);
     zona('comandi', [sess.host, G.quantePedine(S)], () => sess.host
       ? el('section', { class: 'carta' }, G.quantePedine(S) > 1 && el('button', { class: 'primo', onclick: () => fai('avvia') }, 'Nuova partita, stessi giocatori'),
         el('button', { onclick: () => fai('sala') }, 'Torna alla sala per cambiare giocatori o regole'), chiudiBottone())
