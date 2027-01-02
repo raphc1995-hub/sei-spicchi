@@ -225,6 +225,40 @@ details>div{display:flex;flex-direction:column;gap:10px}
 .legenda svg{flex:none}
 input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--accento)}
 .secondi.ascolta{font-size:16px;color:var(--accento)}
+/* un giocatore in un tondo: animale o iniziale, con l'umore, la corona e la faccina che ha mandato */
+.fig{--l:30px;position:relative;flex:none;display:inline-block;width:var(--l);height:var(--l);vertical-align:middle}
+.fig svg{display:block;width:100%;height:100%;overflow:visible}
+.fig .corpo2{display:block;width:100%;height:100%}
+.fig.assente{opacity:.35}
+.fig.sonno .corpo2{filter:brightness(.62)}
+#visi.tanti .zz{display:none}
+.fig .zz{position:absolute;right:-5px;top:-9px;font-size:13px;line-height:1;font-weight:900;color:#fff;text-shadow:0 0 3px #10121a,0 0 3px #10121a;animation:zz 2s ease-in-out infinite alternate}
+@keyframes zz{from{transform:translateY(3px)}to{transform:translate(2px,-2px)}}
+.sveglio .corpo2{animation:spunta .3s cubic-bezier(.3,1.7,.6,1) both}
+@keyframes spunta{from{transform:scale(.3)}}
+/* la fila degli animali: se sono tanti si sovrappongono, ma non va mai a capo */
+#visi{display:flex;flex:1;min-width:0;padding:4px 14px 0 2px;align-items:center}
+#visi>span{flex:0 1 40px;min-width:0}
+#z-segrete #visi{padding:10px 20px 4px 4px}
+/* faccine mandate dai giocatori: stanno accanto a chi le manda, mai sopra le risposte */
+.reaz{position:absolute;z-index:3;width:28px;height:28px;right:-12px;top:-13px;pointer-events:none;animation:reaz 2.6s both}
+.reaz svg{display:block;width:100%;height:100%;overflow:visible}
+@keyframes reaz{0%{transform:scale(0)}9%{transform:scale(1.35) rotate(-14deg)}16%{transform:scale(1) rotate(8deg)}24%{transform:rotate(-6deg)}32%,88%{transform:none;opacity:1}100%{transform:translateY(-6px);opacity:0}}
+.reaz.accanto{position:static;flex:none;width:34px;height:34px;margin:-3px 0}
+.chie{position:relative;flex:none;display:inline-flex}.chie>.reaz{width:32px;height:32px;right:-9px;top:-12px}
+.slot{position:absolute;right:0;top:50%;height:0;display:flex;align-items:center;gap:2px;pointer-events:none}
+.slot>.fig{--l:30px}.slot>.reaz{position:static;width:32px;height:32px}
+.con-slot{position:relative}.con-slot .slot{right:52px}
+.angolo{position:absolute;left:16px;top:10px;padding:5px 7px;border-radius:24px;background:var(--carta);border:2px solid var(--bordo);display:flex;gap:4px;align-items:center;pointer-events:none}
+.angolo>.fig{--l:32px}.angolo>.reaz{position:static;width:32px;height:32px}
+.faccia-t{pointer-events:none}.faccia-t>g{animation:reaz 2.6s both}
+#z-tasca button.faccina{flex:1 1 44px;min-width:40px;max-width:72px;min-height:48px;padding:0;border-color:transparent;background:none;transition:opacity .3s}
+#z-tasca button.faccina svg{width:36px;height:36px}
+#z-tasca button.apri{flex:none;width:48px;padding:0;border-radius:50%}#z-tasca .apri svg{width:30px;height:30px}
+#z-tasca .facce4{display:flex;flex:1;justify-content:flex-end;min-width:0}
+#z-tasca .facce4.sole{justify-content:space-around}
+#z-tasca.appena button.faccina{opacity:.35}
+#z-tasca button.mia-torta,button.mia-torta{width:auto;min-height:0;min-width:0;padding:0;border:0;background:none;border-radius:50%;flex:none}
 /* festa per spicchio e vittoria: non ferma i tocchi e sparisce da sola */
 #festa{position:fixed;inset:0;z-index:8;display:none;align-items:center;justify-content:center;pointer-events:none}
 #festa.su{display:flex;animation:festa 1.9s both}
@@ -1255,7 +1289,7 @@ const Gioco = (function () {
     c.on('connect', () => {
       if (c !== net) return;
       connessoDa = Date.now();
-      c.subscribe(sess.host ? [topic('voce')] : [topic('stato')], { qos: 1 }, (err, dati) => {
+      c.subscribe(sess.host ? [topic('voce')] : [topic('stato'), topic('facce')], { qos: 1 }, (err, dati) => {
         if (c !== net || err || (dati || []).some(x => x.qos > 2)) return; // non confermata: ci pensa la sentinella
         collegato = true; collegatoDa = Date.now(); scarto = null; campioni = [];
         if (sess.host) { ultimaEco = Date.now(); pubblica(); eco(); } else voce({ t: 'sync', s: dichiara() });
@@ -1281,6 +1315,7 @@ const Gioco = (function () {
     let m; try { m = JSON.parse(dati.toString()); } catch { return; }
     if (!m || typeof m !== 'object') return;
     if (sess.host) { if (t === topic('voce')) daGiocatore(m); return; }
+    if (t === topic('facce')) { if (!pac.retain && m.p !== io) arrivaFaccia(m.p, m.f); return; }
     if (t !== topic('stato')) return;
     const nuovo = G.statoValido(m), ora = Date.now(), vivo = !pac.retain;
     if (!nuovo) return;
@@ -1340,6 +1375,7 @@ const Gioco = (function () {
     let cambiato = false;
     if (m.t === 'sync') { pubblicaTraPoco(); ascolta(pub, m.s); }
     if (H.S.fase === 'chiusa') return;
+    if (m.t === 'faccia') diffondiFaccia(pub, m.f);
     if (RETE_AMMESSE.includes(m.t)) cambiato = agisci(pub, m);
     const g = H.S.gioc[G.indice(H.S, pub)];
     if (g) { visto[pub] = Date.now(); if (!g.on) { g.on = true; cambiato = true; } }
@@ -1690,6 +1726,102 @@ const Gioco = (function () {
   function racconta(e) {
     if (e.k === 'scegli') nota((e.da === io ? 'Hai' : (nomeDi(e.da) || 'Qualcuno') + ' ha') + ' scelto il ' + e.d, 4200);
     if (e.k === 'girone') annuncia(e);
+  }
+
+  /* ---------- faccine ----------
+     Passano da chi ospita, che controlla chi le manda e ogni quanto, su un canale loro: non entrano mai nello stato della partita. */
+  const FACCINE = ['Risata', 'Applauso', 'Pomodoro', 'Shock'], OGNI = 3000, DURA = 2600;
+  function faccina(k) { // in un quadrato 24x24 col centro in 0,0
+    const o = (cx, cy, rx, ry, fill, w) => svg('ellipse', { cx, cy, rx, ry, fill, stroke: w ? NERO : 'none', 'stroke-width': w || 0 });
+    const t = (d, fill, w, c) => svg('path', { d, fill: fill || 'none', stroke: w ? c || NERO : 'none', 'stroke-width': w || 0, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+    return [
+      () => [o(0, 0, 10.6, 10.6, '#ffd23f', 1.2), t('M-6.6 1.2H6.6C6.4 6 3.6 8.4 0 8.4S-6.4 6 -6.6 1.2Z', '#7a2020', 1.1), t('M-3.9 7Q0 3.6 3.9 7Q2.2 8.3 0 8.3T-3.9 7Z', '#ff6f8b'),
+        t('M-7 -2.2L-4.6 -4.6L-2.2 -2.2M7 -2.2L4.6 -4.6L2.2 -2.2', null, 1.7), t('M-8.4 -1C-11.6 2 -11.8 5.2 -9.6 5.4S-7.6 2 -8.4 -1ZM8.4 -1C11.6 2 11.8 5.2 9.6 5.4S7.6 2 8.4 -1Z', '#6db8ff', .9)],
+      () => [t('M-8.6 -8.4L-6.6 -5.8M0 -11V-7.8M8.6 -8.4L6.6 -5.8', null, 1.8, '#ffd23f'),
+        svg('g', { transform: 'translate(-3.6 2.6) rotate(24)' }, mano()), svg('g', { transform: 'translate(3.6 2.6) scale(-1 1) rotate(24)' }, mano())],
+      () => [o(0, 1.4, 10.4, 9.2, '#e5382f', 1.2), t('M-7 -1C-6.4 -3.4 -4.6 -4.6 -2.8 -5', null, 1.6, '#ff9c8f'), t('M0 -4.6L-5.6 -5.6L-2.6 -7.6L-3.4 -10.4L0 -8.6L3.4 -10.4L2.6 -7.6L5.6 -5.6Z', '#33a852', 1)],
+      () => [o(0, 0, 10.6, 10.6, '#ffd23f', 1.2), o(-4, -2.6, 2.9, 3.4, '#fff', 1), o(4, -2.6, 2.9, 3.4, '#fff', 1), o(-4, -2.4, 1.1, 1.3, NERO), o(4, -2.4, 1.1, 1.3, NERO), o(0, 5.4, 2.6, 3.4, '#7a2020', 1.1), t('M-6.4 -8L-3.2 -8.8M6.4 -8L3.2 -8.8', null, 1.3)]
+    ][k]();
+  }
+  const mano = () => [svg('path', { d: 'M-3.6 8V1L-4.6 -4.2A1.3 1.3 0 0 1 -2.1 -4.9L-1.6 -2.6V-6.6A1.3 1.3 0 0 1 1 -6.6V-3L1.4 -5.6A1.3 1.3 0 0 1 4 -5.2L3.6 1.6L5.6 -.4A1.4 1.4 0 0 1 7.5 1.6L3.8 6.4V8Z', fill: '#ffcf8f', stroke: NERO, 'stroke-width': 1.1, 'stroke-linejoin': 'round' }), svg('rect', { x: -4.4, y: 7, width: 9, height: 3.2, rx: 1, fill: '#4b8dff', stroke: NERO, 'stroke-width': 1 })];
+  const disegnoFaccina = k => svg('svg', { viewBox: '-12 -12 24 24', 'aria-hidden': 'true' }, faccina(k));
+  let inMostra = {}, numFaccia = 0, miaFaccia = 0, facceSu = null, facceT = null; const ultimaFaccia = {};
+  const giocaAncora = s => !!s && ['tira', 'muovi', 'categoria', 'domanda', 'esito'].includes(s.fase);
+  function diffondiFaccia(pub, f) { // solo nel telefono di chi ospita
+    const ora = Date.now();
+    if (!giocaAncora(H.S) || G.indicePed(H.S, pub) < 0 || ora - (ultimaFaccia[pub] || 0) < OGNI - 400) return; // 400 ms: la rete puo' avvicinarne due
+    if (!arrivaFaccia(pub, f)) return;
+    ultimaFaccia[pub] = ora;
+    if (net && collegato) net.publish(topic('facce'), JSON.stringify({ p: pub, f }), { qos: 0 });
+  }
+  function arrivaFaccia(pub, f) {
+    if (!giocaAncora(S) || typeof pub !== 'string' || G.indicePed(S, pub) < 0 || !Number.isInteger(f) || f < 0 || f > 3) return false;
+    if (document.hidden) return true;
+    inMostra[pub] = { f, n: ++numFaccia, t: Date.now() };
+    mettiFacce(); return true;
+  }
+  function mandaFaccia(f) {
+    const ora = Date.now();
+    if (ora - miaFaccia < OGNI || (sess.host && !ancoraMio())) return;
+    if (sess.host) diffondiFaccia(io, f); else { if (!voce({ t: 'faccia', f })) return nota('Non sei collegato: riprova fra un attimo'); arrivaFaccia(io, f); }
+    miaFaccia = ora; segnaAttesa(); setTimeout(segnaAttesa, OGNI + 20);
+    if (facceSu !== null) setTimeout(() => { facceSu = null; if (S && schermo === 'gioco') ridisegna(); }, 700); // non subito: un doppio tocco cadrebbe su «Avanti»
+  }
+  const segnaAttesa = () => { if ($('z-tasca')) $('z-tasca').classList.toggle('appena', Date.now() - miaFaccia < OGNI); };
+  // Le mette accanto a chi le ha mandate, dovunque si veda in questo momento. Si puo' richiamare a ogni ridisegno: l'animazione riprende da dov'era.
+  function mettiFacce() {
+    clearTimeout(facceT);
+    const ora = Date.now(), vive = [];
+    for (const p in inMostra) if (ora - inMostra[p].t >= DURA || !giocaAncora(S) || G.indicePed(S, p) < 0) delete inMostra[p]; else vive.push(p);
+    const buoni = new Set(vive.map(p => String(inMostra[p].n)));
+    document.querySelectorAll('[data-reaz]').forEach(e => { if (!buoni.has(e.dataset.reaz)) e.remove(); });
+    if (!vive.length || schermo !== 'gioco') return;
+    for (const p of vive) {
+      const { f, n, t } = inMostra[p], i = G.indice(S, p), k = G.indicePed(S, p), da = `animation-delay:${t - ora}ms`;
+      const gia = e => [...e.children].some(x => x.dataset.reaz === String(n)), nuova = (cl, x) => el('span', { class: cl, 'data-reaz': n, style: da }, x || disegnoFaccina(f));
+      const qui = [...document.querySelectorAll('#z-pannello [data-chi],#z-tasca [data-chi]')].filter(e => e.dataset.chi === p);
+      for (const e of qui) if (!gia(e)) e.append(nuova('reaz'));
+      const slot = document.querySelector('#z-pannello .slot');
+      if (!qui.length && slot && slot.dataset.n !== String(n)) { slot.dataset.n = n; slot.replaceChildren(el('span', { 'data-reaz': n, style: 'display:contents' }, figura(S.gioc[i], i), nuova('reaz'))); }
+      const riga = document.querySelectorAll('#z-elenco .elenco>li')[k];
+      if (riga && !gia(riga)) riga.insertBefore(S.squadre ? el('span', { class: 'riga', 'data-reaz': n, style: 'gap:4px' }, figura(S.gioc[i], i), nuova('reaz accanto')) : nuova('reaz accanto'), riga.lastChild);
+      if (!tab || zone.tab.e.classList.contains('riposa')) continue;
+      const e = tab.ped[S.ped[k].k];
+      if (!e || !e.qui) continue;
+      const v = tab.vista, tx = e.qui[0] + e.qui[2], ty = e.qui[1] + e.qui[3], fuori = Math.abs(tx - v.x) > LATO / 2 / v.z || Math.abs(ty - v.y) > ALTO / 2 / v.z;
+      if (fuori) { // la sua pedina non si vede: in un angolo del tabellone, con il suo tondo
+        tab.facce.querySelectorAll(`[data-reaz="${n}"]`).forEach(x => x.remove());
+        if (!zone.tab.e.querySelector(`.angolo[data-reaz="${n}"]`)) { zone.tab.e.querySelectorAll('.angolo').forEach(x => x.remove()); zone.tab.e.append(el('span', { class: 'angolo', 'data-reaz': n }, figura(S.gioc[i], i), nuova('reaz'))); }
+      } else if (!gia(tab.facce)) {
+        zone.tab.e.querySelectorAll(`.angolo[data-reaz="${n}"]`).forEach(x => x.remove());
+        const g = svg('g', { class: 'faccia-t', 'data-reaz': n }, svg('g', { style: da }, faccina(f)));
+        tab.facce.append(g); e.faccia = g; seguiFaccia(e);
+      }
+    }
+    facceT = setTimeout(mettiFacce, Math.max(30, Math.min(400, Math.min(...vive.map(p => inMostra[p].t)) + DURA - ora + 20))); // 400: la vista si sposta e una pedina puo' uscirne
+  }
+  // sul tabellone la faccina sta a fianco della testa della pedina, e la segue
+  function seguiFaccia(e) {
+    if (!e.faccia.isConnected) { e.faccia = null; return; }
+    const k = 1.05 * e.r / 12, q = 12 * k, v = tab.vista, tx = e.qui[0] + e.qui[2], lato = tx + e.r * 1.2 + q > v.x + LATO / 2 / v.z ? -1 : 1; // se a destra non ci sta, a sinistra
+    const x = tx + lato * e.r * 1.2, y = Math.max(v.y - ALTO / 2 / v.z + q, e.qui[1] + e.qui[3] - e.r * 1.05);
+    e.faccia.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${k.toFixed(2)})`);
+  }
+  const tastiFacce = () => FACCINE.map((n, f) => el('button', { class: 'faccina', 'aria-label': n, onclick: () => mandaFaccia(f) }, disegnoFaccina(f)));
+  // Gli animali di tutti durante la domanda: chi non ha ancora risposto dorme. Si cambia solo chi e' cambiato.
+  function visi() {
+    const z = $('visi'); if (!z) return;
+    const att = G.attivo(S), tutti = S.gioc.map((g, i) => ({ g, i })).filter(x => G.indicePed(S, x.g.p) >= 0).sort((a, b) => (b.g.p === att) - (a.g.p === att));
+    const chi = tutti.map(x => x.g.p).join(); if (z.dataset.chi2 !== chi) { z.dataset.chi2 = chi; z.classList.toggle('tanti', tutti.length > 7); z.replaceChildren(...tutti.map(() => el('span'))); }
+    let su = [];
+    tutti.forEach(({ g, i }, k) => {
+      const fatto = S.risp.includes(g.p) || g.p === att && S.detta !== null, f = [g.on, fatto, g.s.ser > 2].join(), posto = z.children[k];
+      if (fatto) su.push(g.n);
+      if (posto.dataset.f === f) return;
+      const prima = posto.dataset.f; posto.dataset.f = f;
+      posto.replaceChildren(figura(g, i, { umore: fatto || !g.on ? '' : 'sonno', lato: 32, cl: (g.on ? '' : 'assente') + (prima && fatto ? ' sveglio' : '') }));
+    });
+    z.setAttribute('role', 'img'); z.setAttribute('aria-label', su.length ? 'Hanno già risposto: ' + su.join(', ') : 'Nessuno ha ancora risposto');
   }
 
   /* ---------- gironi: annuncio a tutto schermo, poi striscia; casella misteriosa ---------- */
@@ -2212,6 +2344,30 @@ const Gioco = (function () {
     if (g.a) return el('span', { class: 'gettone', style: 'background:' + c[1], 'aria-hidden': 'true' }, svg('svg', { width: 26, height: 26, viewBox: '-12 -12 24 24' }, animale(g.a)));
     return el('span', { class: 'gettone', style: `background:${c[1]};color:${c[2]}`, 'aria-hidden': 'true' }, sigle(S.gioc)[i]);
   }
+  // Occhi di ogni animale: [distanza dal centro, altezza, raggio, colore della pelle attorno]. Il primo vale per chi usa l'iniziale.
+  const OCCHI = [[4.4, -1.6, 2.3, ''], [3.9, -.3, 2.8, '#98a2b5'], [3.4, -1.6, 2.2, '#d99a55'], [4, -1.4, 2.2, '#f4742b'], [3.6, 1.6, 2.2, '#fff'], [4, -.3, 2.4, '#23262f'], [5, -6, 2.6, '#5fd35a'], [4, -1.2, 3.5, '#fff3d6'], [4.2, -2, 2.1, '#ffa6bf'], [2.9, -1.3, 2, '#ffc83d'], [3.3, -1.4, 2.2, '#fff']];
+  // Quello che cambia sul muso: sonno = occhi chiusi, giusta = occhiali da sole, sbagliata = occhi a croce (poi si capovolge tutto).
+  function umoreSulMuso(a, umore) {
+    const [x, y, r, pelle] = OCCHI[a], t = (d, c, w, fill) => svg('path', { d, fill: fill || 'none', stroke: c, 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+    if (umore === 'giusta') {
+      const w = Math.min(x - .5, 3.9), h = 2.5, lente = s => `M${s * x - w} ${y - h}H${s * x + w}V${y}Q${s * x + w} ${y + h} ${s * x} ${y + h}T${s * x - w} ${y}Z`;
+      return [t(`M${-x - w} ${y - 1.6}L-9.8 ${y - 2.4}M${x + w} ${y - 1.6}L9.8 ${y - 2.4}M-1.5 ${y - 1.9}H1.5`, NERO, 1.5), t(lente(-1) + lente(1), '#fff', .7, NERO), t([-1, 1].map(s => `M${s * x - w * .45} ${y - 1.2}L${s * x - w * .75} ${y + .5}`).join(''), '#8fd0ff', 1)];
+    }
+    if (umore === 'sonno') return a ? [-1, 1].map(s => [svg('ellipse', { cx: s * x, cy: y, rx: r, ry: r, fill: pelle }), t(`M${s * x - r * .8} ${y}Q${s * x} ${y + r * .9} ${s * x + r * .8} ${y}`, a === 5 ? '#fff' : NERO, 1.2)]) : null;
+    if (umore === 'sbagliata') { const q = r * .55; return [-1, 1].map(s => [svg('circle', { cx: s * x, cy: y, r, fill: '#fff', stroke: NERO, 'stroke-width': .6 }), t(`M${s * x - q} ${y - q}L${s * x + q} ${y + q}M${s * x + q} ${y - q}L${s * x - q} ${y + q}`, NERO, 1.3)]); }
+    return null;
+  }
+  const disegnoCorona = () => svg('svg', { class: 'corona', viewBox: '-12 -9 24 16', 'aria-hidden': 'true' }, svg('path', { d: 'M-9 6L-10.6 -4L-5 0L0 -7.4L5 0L10.6 -4L9 6Z', fill: '#ffd23f', stroke: NERO, 'stroke-width': 1.3, 'stroke-linejoin': 'round' }),
+    [[-10.6, -4.4], [0, -7.6], [10.6, -4.4]].map(([cx, cy]) => svg('circle', { cx, cy, r: 1.7, fill: '#ffef9f', stroke: NERO, 'stroke-width': .9 })), svg('path', { d: 'M-7.6 3.4H7.6', stroke: '#c98f12', 'stroke-width': 1.5 }), svg('circle', { cy: 3.4, r: 1.5, fill: '#e5484d' }));
+  // Una persona (o una pedina) in un tondo. o = { lato, umore, corona: '' | 'si' | 'nuova' | 'caduta', cl }
+  function figura(g, i, o = {}) {
+    const c = G.COLORI[g.c], u = o.umore || '', corona = o.corona === undefined ? g.s && g.s.ser > 2 ? 'si' : '' : o.corona, s = g.a ? '' : o.sigla || sigle(S.gioc)[i];
+    const dentro = [g.a ? animale(g.a) : svg('text', { y: s.length > 1 ? 5 : 6.4, 'text-anchor': 'middle', 'font-size': s.length > 1 ? 14 : 18, 'font-weight': 800, fill: c[2] }, s), umoreSulMuso(g.a, u)], pelle = g.a ? OCCHI[g.a][3] : c[1];
+    return el('span', { class: 'fig ' + (u ? u + ' ' : '') + (o.cl || ''), style: o.lato ? `--l:${o.lato}px` : null, 'data-chi': g.p || null, 'aria-hidden': 'true' },
+      el('span', { class: 'corpo2' }, svg('svg', { viewBox: '-15.5 -15.5 31 31' }, u === 'sbagliata' && [-1, 1].map(x => svg('ellipse', { cx: x * 6.4, cy: -14, rx: 2.7, ry: 4, transform: `rotate(${x * 16} ${x * 6.4} -14)`, fill: pelle, stroke: NERO, 'stroke-width': 1.1 })),
+        svg('circle', { r: 14.6, fill: c[1], stroke: g.p === io && !o.cl ? '#ffd23f' : '#fff', 'stroke-width': 1.8 }), u === 'sbagliata' ? svg('g', { transform: 'rotate(180)' }, dentro) : dentro)),
+      u === 'sonno' && el('span', { class: 'zz' }, 'zz'), corona && el('span', { class: 'co ' + corona }, disegnoCorona()));
+  }
   const punto = (r, gradi) => { const a = (gradi - 90) * Math.PI / 180; return [r * Math.cos(a), r * Math.sin(a)]; };
   const f2 = p => p.map(x => x.toFixed(2)).join(' ');
   // La pedina: bordo e centro del colore del giocatore, con la sua iniziale; attorno i sei spicchi, accesi se vinti.
@@ -2502,9 +2658,9 @@ const Gioco = (function () {
       return null;
     });
     const centro = spento('#f4f5f9'), stella = svg('g', { class: 'dadino stella' }, G.RUOTA.map((c, j) => svg('path', { d: `M0 0L${f2(punto(20, j * 60 - 30))}L${f2(punto(20, j * 60 + 30))}Z`, fill: G.CAT[c].col, stroke: '#f4f5f9', 'stroke-width': 1.5, style: `--sp:${spento(G.CAT[c].col, centro)};--bo:${centro}` })));
-    const pedine = svg('g'), mete = svg('g'), traccia = svg('g', { class: 'scia' }), mistero = svg('g', { class: 'mistero' }, svg('circle', { r: 12.5, fill: '#8e3df0', stroke: '#fff', 'stroke-width': 2 }), svg('text', { y: 6.2, 'text-anchor': 'middle', 'font-size': 18, 'font-weight': 900, fill: '#fff' }, '?'));
-    tab = { celle, pedine, mete, traccia, mistero, ped: {}, vista: INTERA, mano: null, posti: {}, ostacoli: [],
-      svg: svg('svg', { class: 'tabellone', viewBox: `-180 ${-SU} ${LATO} ${ALTO}`, role: 'group', 'aria-label': 'Tabellone' }, celle, scritte, stella, mistero, traccia, pedine, mete) };
+    const pedine = svg('g'), mete = svg('g'), facce = svg('g'), traccia = svg('g', { class: 'scia' }), mistero = svg('g', { class: 'mistero' }, svg('circle', { r: 12.5, fill: '#8e3df0', stroke: '#fff', 'stroke-width': 2 }), svg('text', { y: 6.2, 'text-anchor': 'middle', 'font-size': 18, 'font-weight': 900, fill: '#fff' }, '?'));
+    tab = { celle, pedine, mete, facce, traccia, mistero, ped: {}, vista: INTERA, mano: null, posti: {}, ostacoli: [],
+      svg: svg('svg', { class: 'tabellone', viewBox: `-180 ${-SU} ${LATO} ${ALTO}`, role: 'group', 'aria-label': 'Tabellone' }, celle, scritte, stella, mistero, traccia, pedine, facce, mete) };
     dita(tab.svg);
     tab.tasto = el('button', { class: 'mini nascosto', onclick() { tab.mano = { passo: S.passo, v: INTERA }; inquadra(); } }, 'Tutto il tabellone');
     tab.aiuto = el('span', { class: 'tenue piccolo' }, matchMedia('(pointer:coarse)').matches ? 'Ingrandisci con due dita' : '');
@@ -2571,6 +2727,7 @@ const Gioco = (function () {
   const menoMoto = matchMedia('(prefers-reduced-motion:reduce)');
   function metti(e, v) {
     e.qui = v; e.setAttribute('transform', `translate(${f2(v)})`.replace(/ \S+ \S+\)$/, ')'));
+    if (e.faccia) seguiFaccia(e);
     const testa = v[2] + ' ' + v[3];
     if (e.testa === testa) return;
     e.testa = testa;
@@ -2742,9 +2899,12 @@ const Gioco = (function () {
     zona('pannello', [S.passo, S.fase, S.pausa, blocco, sess.host, S.turno, S.ped.map(x => [x.k, x.m, x.t]), persone, via, casellaAperta(), S.altri && miaSegreta(), S.detta !== null, mioVoto(), S.dom && S.dom.via, facceAperte()], () => pannello(p, mia, tocca, blocco));
     const striscia = S.gir.tipo && (S.gir.tipo !== 'casella' || S.gir.cas !== null) && !(S.dom && S.dom.fin) && !siVota();
     zona('girone', [S.gir.n, S.gir.tipo, striscia], () => striscia && el('div', { class: 'striscia' }, segnoGirone(S.gir.tipo, 24), el('span', null, el('b', null, 'Girone ' + S.gir.n + '. '), GIRONI[S.gir.tipo][2])));
+    const esito = S.fase === 'esito' && !S.pausa, posso = mia === S.turno || sess.host || mia === G.succ(S), barra = mia >= 0;
+    // nella barra la spesa che serve adesso: sul proprio turno si vede sempre, anche quando mancano i punti
+    const utile = S.salva && tocca && !via && !S.pausa ? { tira: 'scegli', domanda: 'meta' }[S.fase] : null, no = utile && G.perche(S, io, utile), mostra1 = utile && !(no && (S.fatto && utile === 'scegli' || S.dom && (S.dom.via || S.dom.fin || S.detta !== null)));
+    const fila = S.altri && S.fase === 'domanda' && !S.pausa && !via, sotto = fila && (mostra1 || !barra); // gli animali di tutti: nella barra, o sotto le risposte quando la barra e' piena
     // sta in una zona sua: chi risponde in segreto non fa ridisegnare i tasti sotto il dito di chi e' di turno
-    zona('segrete', [siVota() && !S.pausa && !via, S.altri && !S.pausa && S.fase === 'domanda' && !via, S.risp, S.detta !== null, persone], () => siVota() && !S.pausa && !via ? el('p', { class: 'tenue piccolo' }, S.risp.length ? 'Hanno già votato: ' + S.risp.map(nomeDi).join(', ') : 'Nessuno ha ancora votato.') : S.altri && !S.pausa && S.fase === 'domanda' && !via &&
-      el('p', { class: 'tenue piccolo' }, S.risp.length || S.detta !== null ? 'Hanno già risposto: ' + [...(S.detta !== null ? [nomeDi(G.attivo(S))] : []), ...S.risp.map(nomeDi)].join(', ') : ''));
+    zona('segrete', [siVota() && !S.pausa && !via, siVota() && S.risp, sotto, persone], () => sotto ? el('div', { id: 'visi' }) : siVota() && !S.pausa && !via && el('p', { class: 'tenue piccolo' }, S.risp.length ? 'Hanno già votato: ' + S.risp.map(nomeDi).join(', ') : 'Nessuno ha ancora votato.'));
     if (!tab) zone.tab.e.append(creaTabellone());
     // durante la domanda, sul telefono in verticale, il tabellone lascia il posto alle risposte; dove c'e' spazio di fianco resta
     for (const z of [zone.tab.e, zone.vista.e]) z.classList.toggle('riposa', ['domanda', 'esito'].includes(S.fase) && !via && !S.pausa);
@@ -2761,16 +2921,19 @@ const Gioco = (function () {
           S.squadre && el('span', { class: 'nota2' }, x.m.map((q, j) => [j ? ', ' : '', el(j === x.t ? 'strong' : 'span', { class: G.acceso(S, q) ? '' : 'stacco' }, nomeDi(q))]).flat())),
         el('span', { class: 'tenue piccolo' }, `${x.sp.length}/${G.soglia(S)}`)))));
     strumenti(p, mia);
-    const esito = S.fase === 'esito' && !S.pausa, posso = mia === S.turno || sess.host || mia === G.succ(S), barra = mia >= 0 && (S.salva || esito);
     document.body.classList.toggle('con-tasca', barra); document.body.classList.toggle('in-esito', esito);
-    // nella barra la spesa che serve adesso: sul proprio turno si vede sempre, anche quando mancano i punti
-    const utile = S.salva && tocca && !via && !S.pausa ? { tira: 'scegli', domanda: 'meta' }[S.fase] : null, no = utile && G.perche(S, io, utile), mostra1 = utile && !(no && (S.fatto && utile === 'scegli' || S.dom && (S.dom.via || S.dom.fin || S.detta !== null)));
-    zona('tasca', [S.salva, mia >= 0, miei(), mostra1 && [utile, no, G.prezzo(S, utile), blocco], esito && [posso, blocco, S.vince], S.gir.tipo, S.passo], () => barra && el('div', { class: 'riga' },
-      S.salva && el('span', { class: 'punti', 'aria-label': 'Salvadanaio: ' + puntiDi(miei()) }, moneta(28), mostra1 || esito ? String(miei()) : puntiDi(miei())),
-      esito && el('button', { id: 'aspetta', class: posso ? '' : 'cresci', onclick: () => manda('aspetta') }, 'Aspetta'),
-      esito && posso && el('button', { class: 'cresci primo', disabled: blocco, onclick: () => fai('avanti') }, S.vince !== null ? 'Classifica' : 'Avanti'),
-      mostra1 && el('button', { class: 'cresci' + (no ? '' : ' primo'), disabled: !!no || blocco, onclick: () => { if (utile === 'scegli') { facceDa = S.passo; ridisegna(); scrollTo(0, 0); } else manda('spendi', { k: utile }); } },
-        el('span', null, G.SPESE[utile].n, no && el('span', { class: 'nota2' }, no)), costo(G.prezzo(S, utile)))));
+    // le faccine: tutte e quattro dove la barra e' libera, altrimenti dietro a un tasto che le apre al posto della barra
+    const aperte = facceSu === S.passo, libera = !esito && !mostra1 && !(fila && !sotto), apriFacce = () => el('button', { class: 'apri', 'aria-label': 'Manda una faccina', onclick: () => { facceSu = S.passo; ridisegna(); } }, disegnoFaccina(0));
+    zona('tasca', [S.salva, barra, miei(), mostra1 && [utile, no, G.prezzo(S, utile), blocco], esito && [posso, blocco, S.vince], S.gir.tipo, S.passo, S.pausa, aperte, libera, fila && !sotto, libera && mia >= 0 && S.ped[mia]], () => barra && el('div', { class: 'riga' }, aperte
+      ? [el('div', { class: 'facce4 sole' }, tastiFacce()), el('button', { class: 'apri', 'aria-label': 'Chiudi le faccine', onclick: () => { facceSu = null; ridisegna(); } }, '✕')]
+      : [libera && torta(S.ped[mia], mia, 44),
+        S.salva && el('span', { class: 'punti', 'aria-label': 'Salvadanaio: ' + puntiDi(miei()) }, moneta(28), String(miei())),
+        fila && !sotto && el('span', { id: 'visi' }), libera ? el('div', { class: 'facce4' }, tastiFacce()) : apriFacce(),
+        esito && el('button', { id: 'aspetta', class: posso ? '' : 'cresci', onclick: () => manda('aspetta') }, 'Aspetta'),
+        esito && posso && el('button', { class: 'cresci primo', disabled: blocco, onclick: () => fai('avanti') }, S.vince !== null ? 'Classifica' : 'Avanti'),
+        mostra1 && el('button', { class: 'cresci' + (no ? '' : ' primo'), disabled: !!no || blocco, onclick: () => { if (utile === 'scegli') { facceDa = S.passo; ridisegna(); scrollTo(0, 0); } else manda('spendi', { k: utile }); } },
+          el('span', null, G.SPESE[utile].n, no && el('span', { class: 'nota2' }, no)), costo(G.prezzo(S, utile)))]));
+    visi(); segnaAttesa(); mettiFacce();
     presenta();
     battiTempo(); richiama();
   }
@@ -2787,7 +2950,7 @@ const Gioco = (function () {
       el('button', { onclick: () => fai('salta') }, `${S.squadre ? p.n + ': tutti scollegati' : p.n + ' è scollegato'}, salta il turno`);
     const mioOra = tocca && (S.fase === 'tira' || S.fase === 'muovi' || S.fase === 'categoria' && !S.cat.fin);
     const carta = (...x) => el('section', { class: 'carta stretta' + (mioOra ? ' mia-ora' : ''), style: mioOra ? '--ped:' + G.COLORI[p.c][1] : null, 'aria-live': 'polite' }, x, salta);
-    const testa = (sotto, ...altro) => el('div', { class: 'riga' }, torta(p, S.turno, 54),
+    const testa = (sotto, ...altro) => el('div', { class: 'riga' }, el('span', { class: 'chie', 'data-chi': G.attivo(S) }, torta(p, S.turno, 54)),
       el('div', { class: 'cresci' }, el('h2', null, titolo), sotto && el('p', { class: 'guida' }, sotto)), altro);
     const dopo = !mioTurno && mia >= 0 && mia === G.succ(S) ? (S.squadre ? 'Siete i prossimi.' : 'Sei il prossimo.') : '';
     if (casellaAperta()) {
@@ -2832,9 +2995,9 @@ const Gioco = (function () {
     const chiRisponde = E ? (tocca ? 'Hai risposto tu' : 'Ha risposto ' + nome) : S.detta !== null ? (tocca ? 'Hai risposto' : nome + ' ha risposto') : tocca ? 'Rispondi tu' : 'Risponde ' + nome;
     const sotto = [S.squadre && !mioTurno && p.n + '.', mioTurno && !E && S.detta === null && S.ev && S.ev.k === 'casella' && S.ev.premio === 'aiutino' && D.via && 'Aiutino: due risposte in meno.', compagni && mioTurno && !E && S.detta === null && 'Consultatevi.', mioTurno && S.detta !== null && 'Un attimo per gli altri.', anchio, !E && dopo].filter(Boolean).join(' ');
     const sopra = [el('div', { class: 'fascia', style: `background:${G.CAT[D.c].col};color:${G.CAT[D.c].t}` }, icona(D.c, 26), el('span', { class: 'cresci' }, G.CAT[D.c].n), D.fin ? el('span', null, 'Finale') : !E && D.punti > 1 && el('span', { style: 'white-space:nowrap' }, mioTurno ? 'Vale lo spicchio' : 'Vale ' + D.punti + ' punti')),
-      el('div', { class: 'riga' }, torta(p, S.turno, 48), el('div', { class: 'cresci' }, el('h2', null, chiRisponde), sotto && el('p', { class: 'guida' }, sotto),
+      el('div', { class: 'riga con-slot' }, torta(p, S.turno, 48), el('div', { class: 'cresci' }, el('h2', null, chiRisponde), sotto && el('p', { class: 'guida' }, sotto),
         D.voto && !E && el('p', { class: 'tenue piccolo' }, !D.voto.n ? 'Nessun voto: categoria estratta a sorte' : D.voto.sorte ? 'Parità nei voti: categoria estratta a sorte' : D.voto.tot > 1 ? `Categoria votata da ${D.voto.n} su ${D.voto.tot}` : 'Categoria scelta dall\'avversario')),
-        !E && el('span', { class: 'secondi', id: 'secondi' }, ''))];
+        mioTurno && el('span', { class: 'slot' }), el('span', { class: 'secondi', id: 'secondi' }, ''))];
     const quesito = el('p', { class: 'domanda' }, D.q);
     if (!E) return carta(sopra, el('div', { class: 'barra' }, el('i', { id: 'barra' })), quesito,
       el('div', { class: 'opzioni' }, D.o.map((o, i) => tocca
