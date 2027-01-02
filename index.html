@@ -170,6 +170,10 @@ details{background:var(--carta);border-radius:14px;padding:0 14px}
 summary{min-height:50px;display:flex;align-items:center;cursor:pointer;font-weight:600;color:var(--tenue)}
 details[open]{padding-bottom:14px}
 details>div{display:flex;flex-direction:column;gap:10px}
+.opzioni-sala{background:var(--carta2);border:2px solid var(--bordo)}
+.opzioni-sala summary{gap:10px;padding:10px 0;color:var(--testo);line-height:1.25}
+.opzioni-sala summary .mini{flex:none;color:var(--accento);font-size:15px}
+.opzioni-sala>div{gap:16px;padding-top:6px}
 .nascosto{display:none!important}
 /* barra sempre in vista: audio e impostazioni */
 #cima{position:sticky;top:0;z-index:4;background:var(--fondo);padding-top:env(safe-area-inset-top)}
@@ -2627,7 +2631,7 @@ const Gioco = (function () {
   }
 
   /* ---------- schermate ---------- */
-  let entrataDa = 0, modifica = false, strumentiAperti = false, eroDentro = false;
+  let entrataDa = 0, modifica = false, strumentiAperti = false, opzioniAperte = false, eroDentro = false;
 
   function ridisegna() {
     cima();
@@ -2714,6 +2718,10 @@ const Gioco = (function () {
   const nomeLivelli = d => d ? G.GRADI[d].map(l => LIVELLI[l - 1][1].toLowerCase()).join(' e ') : 'facili, medie e difficili';
   const nomeModo = x => MODI.find(m => m[0] === x)[1], nomeFinale = x => FINALI.find(m => m[0] === x)[1];
 
+  const maiuscola = t => t[0].toUpperCase() + t.slice(1);
+  // Le opzioni della sala in una riga: «Breve, medie, con salvadanaio».
+  const riassunto = () => [nomeModo(S.modo), nomeLivelli(S.diff), S.finale === 'classico' && 'finale classico', S.squadre && S.nsq + ' squadre',
+    !S.altri ? 'senza risposte degli altri' : (S.salva ? 'con' : 'senza') + ' salvadanaio'].filter(Boolean).join(', ');
   function scelta(nome, titolo, voci, attuale, chiave, extra) {
     return el('fieldset', null, el('legend', null, titolo), voci.map(([v, n, d]) => {
       const i = el('input', { type: 'radio', name: nome, onchange() { fai('opz', { [chiave]: v }); } });
@@ -2723,7 +2731,7 @@ const Gioco = (function () {
   }
 
   function sala() {
-    apriSchermo('sala', 'testa', 'invito', 'elenco', 'comandi');
+    apriSchermo('sala', 'testa', 'invito', 'elenco', 'comandi', 'tasca');
     const ospite = sess.host, n = S.gioc.length, q = G.quantePedine(S);
     zona('testa', 0, () => el('h1', null, 'Spicchiamma'));
     zona('invito', 0, () => el('section', { class: 'carta' }, el('h2', null, 'Invita gli altri'),
@@ -2753,6 +2761,10 @@ const Gioco = (function () {
       const quante = el('select', { 'aria-label': 'Numero di squadre', onchange() { fai('opz', { nsq: Number(this.value) }); } },
         [2, 3, 4, 5, 6].map(x => el('option', { value: x, selected: x === S.nsq }, x + ' squadre')));
       return el('section', { class: 'carta' },
+        el('details', { class: 'opzioni-sala', open: opzioniAperte, ontoggle() { opzioniAperte = this.open; this.querySelector('.mini').textContent = this.open ? 'Chiudi' : 'Cambia'; } },
+        el('summary', null, el('span', { class: 'cresci' }, riassunto(), el('span', { class: 'nota2' }, maiuscola(G.durata(q, S.modo, S.finale, S.salva)) + '.'),
+          n >= 7 && !S.squadre && el('span', { class: 'nota2 vale' }, 'Siete in tanti: meglio a squadre.')), el('span', { class: 'mini' }, opzioniAperte ? 'Chiudi' : 'Cambia')),
+        el('div', null,
         scelta('modo', 'Durata', MODI, S.modo, 'modo', v => G.durata(q, v, S.finale, S.salva)),
         scelta('finale', 'Finale', FINALI, S.finale, 'finale'),
         el('fieldset', null, el('legend', null, 'Difficoltà delle domande'), el('p', { class: 'tenue piccolo', style: 'margin:0 0 4px' }, 'Scegline una o più. Con due scelte escono metà e metà.'),
@@ -2772,12 +2784,14 @@ const Gioco = (function () {
         el('fieldset', null, el('legend', null, 'Mentre si aspetta'),
           el('label', { class: 'spunta' }, altri, el('span', null, 'Rispondono anche gli altri', el('span', { class: 'nota2' }, 'In segreto, sul proprio telefono. Non dà spicchi.'),
             q >= 6 && el('span', { class: 'nota2 vale' }, 'Consigliato: siete in tanti.'))),
-          el('label', { class: 'spunta' }, salva, el('span', null, 'Salvadanaio', el('span', { class: 'nota2' }, 'Chi risponde giusto fuori turno guadagna punti da spendere.')))),
+          el('label', { class: 'spunta' }, salva, el('span', null, 'Salvadanaio', el('span', { class: 'nota2' }, 'Chi risponde giusto fuori turno guadagna punti da spendere.')))))),
         !nDom && el('p', { class: 'male' }, 'Le domande non si sono caricate. Ricarica la pagina.'),
-        el('button', { class: 'primo', disabled: q < 2 || !nDom, onclick: () => fai('avvia') },
-          n < 2 ? 'Serve almeno un altro giocatore' : q < 2 ? 'Servono almeno due squadre' : 'Inizia la partita'),
         cambia, el('p', { class: 'tenue piccolo' }, 'Tieni aperta questa pagina: il gioco passa dal tuo telefono.'));
     });
+    // il tasto d'inizio resta in basso, sempre in vista
+    document.body.classList.toggle('con-tasca', ospite);
+    zona('tasca', [ospite, n, q, nDom], () => ospite && el('div', { class: 'riga' }, el('button', { class: 'cresci primo', disabled: q < 2 || !nDom, onclick: () => fai('avvia') },
+      n < 2 ? 'Serve almeno un altro giocatore' : q < 2 ? 'Servono almeno due squadre' : 'Inizia la partita')));
   }
   function menuSquadra(g) {
     return el('select', { class: 'stretto', 'aria-label': 'Squadra di ' + g.n, onchange() { fai('opz', { sq: Number(this.value), p: g.p }); } },
