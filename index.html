@@ -311,6 +311,7 @@ button.mia-torta:active{transform:scale(.93)}
 .ballo .fig{--l:38px;will-change:transform;animation:balza .46s calc(.25s + var(--n)*.06s) ease-in-out 4 alternate both}
 .ballo .fig .corpo2{animation:none}
 @keyframes balza{from{transform:translateY(3px)}to{transform:translateY(-15px) rotate(var(--g,8deg))}}
+.vale-oro.sotto2{margin:2px 0 0!important;padding:0 8px!important;font-size:15px;font-weight:800}
 /* il colore che decide: si gioca l'ultimo spicchio che manca */
 .carta.decide{box-shadow:0 0 0 4px var(--accento),0 0 30px rgba(255,210,63,.35)}
 .vale-oro{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;background:var(--scuro);color:var(--accento);border:2px solid var(--accento);border-radius:9px;padding:2px 7px;margin:-4px -6px -4px 0;font-size:15px}
@@ -3237,8 +3238,8 @@ const Gioco = (function () {
     const chiRisponde = E ? (tocca ? 'Hai risposto tu' : 'Ha risposto ' + nome) : S.detta !== null ? (tocca ? 'Hai risposto' : nome + ' ha risposto') : tocca ? 'Rispondi tu' : 'Risponde ' + nome;
     const sotto = [S.squadre && !mioTurno && p.n + '.', mioTurno && !E && S.detta === null && S.ev && S.ev.k === 'casella' && S.ev.premio === 'aiutino' && S.ev.a === p.k && S.ev.cas === p.pos && D.via && 'Aiutino: due risposte in meno.', compagni && mioTurno && !E && S.detta === null && 'Consultatevi.', mioTurno && S.detta !== null && 'Un attimo per gli altri.', anchio, !E && dopo].filter(Boolean).join(' ');
     const vale = !E && !D.fin && G.spicchioInPalio(S, p, p.pos) === D.c && !G.pronto(S), decide = vale && p.sp.length === G.soglia(S) - 1; // giusta = ultimo spicchio
-    const sopra = [el('div', { class: 'fascia', style: `background:${G.CAT[D.c].col};color:${G.CAT[D.c].t}` }, icona(D.c, 26), el('span', { class: 'cresci' }, G.CAT[D.c].n), D.fin ? el('span', null, 'Finale') : decide ? el('span', { class: 'vale-oro' }, mioTurno || D.punti < 2 ? 'Ultimo spicchio' : 'Ultimo: ' + D.punti + ' punti') : !E && (mioTurno ? vale : D.punti > 1) && el('span', { style: 'white-space:nowrap' }, mioTurno ? 'Vale lo spicchio' : 'Vale ' + D.punti + ' punti')),
-      el('div', { class: 'riga con-slot' }, miaTorta(p, S.turno, 48), el('div', { class: 'cresci' }, el('h2', null, chiRisponde), sotto && el('p', { class: 'guida' }, sotto),
+    const sopra = [el('div', { class: 'fascia', style: `background:${G.CAT[D.c].col};color:${G.CAT[D.c].t}` }, icona(D.c, 26), el('span', { class: 'cresci' }, G.CAT[D.c].n), D.fin ? el('span', null, 'Finale') : mioTurno ? null : decide ? el('span', { class: 'vale-oro' }, D.punti < 2 ? 'Ultimo spicchio' : 'Ultimo: ' + D.punti + ' punti') : !E && D.punti > 1 && el('span', { style: 'white-space:nowrap' }, 'Vale ' + D.punti + ' punti')),
+      el('div', { class: 'riga con-slot' }, miaTorta(p, S.turno, 48), el('div', { class: 'cresci' }, el('h2', null, chiRisponde), mioTurno && vale && el('p', { class: 'guida' }, decide ? el('span', { class: 'vale-oro sotto2' }, 'Ultimo spicchio') : el('b', null, 'Vale lo spicchio')), sotto && el('p', { class: 'guida' }, sotto),
         D.voto && !E && el('p', { class: 'tenue piccolo' }, !D.voto.n ? 'Nessun voto: categoria estratta a sorte' : D.voto.sorte ? 'Parità nei voti: categoria estratta a sorte' : D.voto.tot > 1 ? `Categoria votata da ${D.voto.n} su ${D.voto.tot}` : 'Categoria scelta dall\'avversario')),
         mioTurno && el('span', { class: 'slot' }), el('span', { class: 'secondi', id: 'secondi' }, ''))];
     const quesito = el('p', { class: 'domanda' }, D.q);
