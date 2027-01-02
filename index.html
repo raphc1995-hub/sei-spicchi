@@ -110,6 +110,8 @@ select.stretto{min-height:44px;padding:4px 6px;max-width:104px}
 .numero:focus-visible rect{stroke:var(--accento);stroke-width:4}
 @keyframes batti{to{fill:#5a6480}}
 .pedina,.scia{pointer-events:none}
+.trema{animation:trema .09s linear 5 alternate}
+@keyframes trema{from{transform:translate(-5px,2px) rotate(-.6deg)}to{transform:translate(5px,-2px) rotate(.6deg)}}
 .pedina text{font-weight:800;text-anchor:middle}
 /* la pedina di turno pulsa attorno alla punta, che resta ferma sulla casella */
 .suo .corpo{animation:pulsa .7s ease-in-out infinite alternate}
@@ -1819,7 +1821,7 @@ const Gioco = (function () {
   const nuovoUltimo = () => !!S.ev && S.ev.k === 'spicchio' && S.ev.ultimo;
   const nuovoEvento = prima => !!prima && !!S.ev && S.ev.n > (prima.ev ? prima.ev.n : 0);
   function segnala(prima) {
-    if (!S || !['tira', 'muovi'].includes(S.fase)) chiudiAnnuncio();
+    if (!S || !['tira', 'muovi'].includes(S.fase)) { scossa = null; chiudiAnnuncio(); }
     if (prima && S && S.ev && S.ped.length && prima.ped.length && nuovoEvento(prima)) racconta(S.ev);
     if (prima && S && prima.passo === S.passo && !!prima.pausa !== !!S.pausa) { // pausa e ripresa non cambiano passo
       cambioPasso = Date.now(); cima();
@@ -1962,7 +1964,7 @@ const Gioco = (function () {
     casella: ['Casella misteriosa', 'È sul tabellone, col punto di domanda. La apre chi ci si ferma per primo.', 'C\'è una casella misteriosa.'],
     saldi: ['Saldi', 'In questo girone ogni mossa costa 2 punti in meno.', 'Saldi: mosse a 2 punti in meno.'],
     oro: ['Giro d\'oro', 'In questo girone chi indovina fuori turno prende il doppio dei punti.', 'Giro d\'oro: punti doppi.'],
-    terremoto: ['Terremoto', 'Le pedine sono finite qualche casella più in là.', 'Terremoto!']
+    terremoto: ['Terremoto', 'Le pedine finiscono qualche casella più in là.', 'Terremoto!']
   };
   function segnoGirone(t, lato) {
     const linea = (d, c) => svg('path', { d, fill: 'none', stroke: c, 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }), col = { casella: '#8e3df0', saldi: '#33c671', oro: '#ffd23f', terremoto: '#ff8a1f' }[t];
@@ -1974,11 +1976,26 @@ const Gioco = (function () {
   }
   let annuncioT;
   const annuncioSu = () => $('annuncio').classList.contains('su');
-  function chiudiAnnuncio() { clearTimeout(annuncioT); $('annuncio').classList.remove('su'); $('annuncio').replaceChildren(); }
+  // Terremoto: le pedine restano dov'erano finche' l'annuncio e' aperto; poi il tabellone trema e si spostano a vista.
+  // Non blocca niente: il dado si puo' tirare anche mentre si muovono.
+  const TREMA = 450, SCIVOLA = 800;
+  let scossa = null;                                     // { da: casella di prima per ogni pedina, mosse: false finche' stanno ferme }
+  const dove = p => scossa && !scossa.mosse && p.k in scossa.da && !(S.fase === 'muovi' && G.attivo(S) === io) ? // chi ha gia' tirato vuole vedere dov'e' davvero
+    scossa.da[p.k] : p.pos;
+  function trema() {
+    const mia = scossa, poi = (ms, f) => setTimeout(() => { if (scossa === mia) { f(); if (S && schermo === 'gioco') ridisegna(); } }, ms);
+    if (!mia || mia.via) return;
+    if (!S || !['tira', 'muovi'].includes(S.fase)) { scossa = null; return; }
+    mia.via = true; scrollTo(0, 0);
+    if (tab && !menoMoto.matches) { tab.svg.classList.add('trema'); setTimeout(t => t.classList.remove('trema'), TREMA, tab.svg); }
+    poi(TREMA, () => { mia.mosse = true; }); poi(TREMA + SCIVOLA + 100, () => { scossa = null; });
+  }
+  function chiudiAnnuncio() { clearTimeout(annuncioT); $('annuncio').classList.remove('su'); $('annuncio').replaceChildren(); trema(); }
   // Non ferma il gioco: sparisce da solo, o con un tocco.
   function annuncia(e) {
     if (document.hidden || siVota()) return;              // niente avvisi sopra alla domanda finale
     suona('girone');
+    scossa = e.tipo === 'terremoto' && e.mosse.length ? { da: Object.fromEntries(e.mosse.map(m => [m.k, m.da])), mosse: false, via: false } : null;
     if (!e.tipo) return nota('Girone ' + e.g);
     $('annuncio').replaceChildren(el('div', { class: 'quale' }, 'Girone ' + e.g), segnoGirone(e.tipo, 120), el('div', { class: 'titolo' }, GIRONI[e.tipo][0]), el('p', null, GIRONI[e.tipo][1]), el('div', { class: 'salta' }, 'Tocca per chiudere'));
     $('annuncio').classList.add('su'); $('annuncio').onclick = chiudiAnnuncio;
@@ -2720,7 +2737,7 @@ const Gioco = (function () {
 
   const maiuscola = t => t[0].toUpperCase() + t.slice(1);
   // Le opzioni della sala in una riga: «Breve, medie, con salvadanaio».
-  const riassunto = () => [nomeModo(S.modo), nomeLivelli(S.diff), S.finale === 'classico' && 'finale classico', S.squadre && S.nsq + ' squadre',
+  const riassunto = () => [nomeModo(S.modo), S.diff ? nomeLivelli(S.diff) : 'ogni difficoltà', S.finale === 'classico' && 'finale classico', S.squadre && S.nsq + ' squadre',
     !S.altri ? 'senza risposte degli altri' : (S.salva ? 'con' : 'senza') + ' salvadanaio'].filter(Boolean).join(', ');
   function scelta(nome, titolo, voci, attuale, chiave, extra) {
     return el('fieldset', null, el('legend', null, titolo), voci.map(([v, n, d]) => {
@@ -2874,7 +2891,7 @@ const Gioco = (function () {
   function toccaCasella(ev) {
     const t = tab, a = t.celle.indexOf(ev.target), k = G.CASELLE[a], mete = S.fase === 'muovi' && S.dest || [];
     chiudiBolla();
-    if (a < 0 || mete.includes(a) || inCammino() || S.pausa) return;
+    if (a < 0 || mete.includes(a) || inCammino() || scossa || S.pausa) return;
     const q = t.svg.getBoundingClientRect(), v = t.vista, px = ev.clientX - q.left, py = ev.clientY - q.top, x = v.x + (px / q.width - .5) * LATO / v.z, y = v.y + (py / q.height - .5) * ALTO / v.z;
     if (S.ped.some(p => { const e = t.ped[p.k]; return e && e.qui && Math.hypot(x - e.qui[0] - e.qui[2], y - e.qui[1] - e.qui[3]) < e.r + 2; })) return; // le pedine non si toccano
     const numeri = mete.map(luogo);
@@ -3026,6 +3043,7 @@ const Gioco = (function () {
   function mira() {
     if (tab.mano && tab.mano.passo === S.passo) return tab.mano.v || tutta();
     const p = S.ped[S.turno], e = tab.ped[p.k];
+    if (scossa && S.fase === 'tira') return tutta();       // si devono vedere tutte
     if (inCammino()) return centra(e.qui[0], e.qui[1] - 12, VICINO);
     if (S.fase === 'muovi' && S.dest) {
       const [x, y, hx, hy] = e.dove, q = e.r * 1.2 + 3;    // tutte le destinazioni col loro cerchio da toccare, piu' la pedina
@@ -3120,10 +3138,10 @@ const Gioco = (function () {
     const via = inCammino(), r = raggio(S.ped.length);
     // mentre una pedina cammina le altre non si scansano dai numeri appena spariti
     if (!via) tab.ostacoli = mete.map(a => { const l = luogo(a); return [l.x, l.y]; });
-    const ordine = JSON.stringify([S.ped.map(x => x.pos), tab.ostacoli]);
-    if (tab.ordine !== ordine) { tab.ordine = ordine; tab.posti = disponi(S.ped.map(x => { const l = luogo(x.pos); return [l.x, l.y]; }), r, tab.ostacoli); }
+    const ordine = JSON.stringify([S.ped.map(dove), tab.ostacoli]);
+    if (tab.ordine !== ordine) { tab.ordine = ordine; tab.posti = disponi(S.ped.map(x => { const l = luogo(dove(x)); return [l.x, l.y]; }), r, tab.ostacoli); }
     S.ped.forEach((x, i) => {
-      const { x: cx, y: cy } = luogo(x.pos), suo = i === S.turno, rp = suo || S.ped.length < 5 ? r : r * .76, f = [x.c, x.a, i, rp, suo, inSerie(x)].join('|'), v = [cx, cy, ...tab.posti[i]];
+      const { x: cx, y: cy } = luogo(dove(x)), suo = i === S.turno, rp = suo || S.ped.length < 5 ? r : r * .76, f = [x.c, x.a, i, rp, suo, inSerie(x)].join('|'), v = [cx, cy, ...tab.posti[i]];
       let e = tab.ped[x.k];
       if (!e) { e = tab.ped[x.k] = svg('g', { class: 'pedina' }); tab.pedine.append(e); }
       if (e.dataset.f !== f) {
@@ -3131,7 +3149,7 @@ const Gioco = (function () {
         if (e.qui) metti(e, e.qui);
       }
       if (via && giro.k === x.k) sposta(e, v, giro.strada.slice(1, -1).map(q => { const l = luogo(q); return [l.x, l.y, 0, -r * GAMBA]; }), Math.max(200, giro.cam - 100), disegnaScia);
-      else sposta(e, v);
+      else sposta(e, v, [], scossa && scossa.mosse ? SCIVOLA : 600);
     });
     // le gambe lunghe stanno sotto alle teste vicine; la pedina di turno sopra a tutte
     const lunga = i => i === S.turno ? 0 : Math.hypot(...tab.posti[i]);
