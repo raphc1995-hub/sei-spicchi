@@ -3299,10 +3299,15 @@ const Gioco = (function () {
   }
 
   // Terzo, secondo, primo: salgono uno alla volta, quando la scena della vittoria e' finita.
+  const metro = document.createElement('canvas').getContext('2d');
+  function corpoNome(n) { // il carattere che fa stare la parola piu' lunga su una riga sola
+    const posto = Math.min(134, (Math.min(innerWidth, 520) - 72) / 3) - 2; metro.font = '650 16px ' + getComputedStyle(document.body).fontFamily;
+    return Math.max(9, Math.min(16, Math.floor(160 * posto / Math.max(1, ...n.split(' ').map(x => metro.measureText(x).width))) / 10));
+  }
   function podio() {
     const c = G.classifica(S).slice(0, 3);
     return el('div', { class: 'podio' }, [1, 0, 2].filter(k => c[k]).map(k => el('div', { class: 'posto p' + (k + 1) },
-      k ? torta(c[k].g, c[k].i, 54) : trofeo(c[0].g, c[0].i, 112), el('span', { class: 'nome' }, c[k].g.n), el('div', { class: 'gradino' }, String(k + 1)))));
+      k ? torta(c[k].g, c[k].i, 54) : trofeo(c[0].g, c[0].i, 112), el('span', { class: 'nome', style: `font-size:${corpoNome(c[k].g.n)}px` }, c[k].g.n), el('div', { class: 'gradino' }, String(k + 1)))));
   }
   const medaglia = () => svg('svg', { width: 26, height: 26, viewBox: '-12 -12 24 24', 'aria-hidden': 'true' }, svg('path', { d: 'M-6 1L-7.5 11L-3.4 8.6L-.6 11.5V1ZM6 1L7.5 11L3.4 8.6L.6 11.5V1Z', fill: '#e5484d' }), svg('circle', { cy: -3.5, r: 7.6, fill: '#ffd23f', stroke: '#10121a', 'stroke-width': 1.2 }), svg('path', { d: 'M0 -8L1.4 -5L4.6 -4.7L2.2 -2.5L2.9 .7L0 -1L-2.9 .7L-2.2 -2.5L-4.6 -4.7L-1.4 -5Z', fill: '#b88600' }));
   function fine() {
