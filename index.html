@@ -191,6 +191,11 @@ details>div{display:flex;flex-direction:column;gap:10px}
 #imposta{position:fixed;inset:0;z-index:10;background:rgba(8,9,14,.8);overflow-y:auto;padding:calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))}
 #imposta>.carta{max-width:496px;margin:0 auto;gap:8px}
 #imposta h2{outline:none}
+#imposta details{background:var(--carta2);flex:none}
+#imposta summary{color:var(--testo)}
+#imposta summary::after{content:'+';font-size:24px;font-weight:700;color:var(--accento)}
+#imposta details[open] summary::after{content:'−'}
+#imposta .legenda{margin:0}
 #z-tasca{position:fixed;left:0;right:0;bottom:0;z-index:4;background:var(--carta);border-top:2px solid var(--bordo);padding:8px 12px calc(8px + env(safe-area-inset-bottom));transform:none}
 .in-gioco #app>#z-tasca{max-width:none}
 #z-tasca .riga{max-width:496px;margin:0 auto}
@@ -2336,25 +2341,24 @@ const Gioco = (function () {
     const esc = e => { if (e.key === 'Escape') chiudi(); };
     const casella = (col, dentro) => svg('svg', { width: 34, height: 34, viewBox: '-17 -17 34 34', 'aria-hidden': 'true' }, svg('rect', { x: -16, y: -16, width: 32, height: 32, rx: 5, fill: col }), dentro);
     const voci = [
-      [casella(G.CAT.sci.col, svg('g', { style: 'color:' + G.CAT.sci.t, transform: 'scale(.95)' }, segni('sci'))), 'Casella grande', 'Se rispondi giusto vinci lo spicchio di quel colore.'],
-      [casella(G.CAT.sci.col), 'Casella colorata', s.modo === 'veloce' ? 'Anche qui, se rispondi giusto, vinci lo spicchio.' : 'Domanda di quel colore: non dà lo spicchio, ma se è giusta tiri ancora.'],
+      [casella(G.CAT.sci.col, svg('g', { style: 'color:' + G.CAT.sci.t, transform: 'scale(.95)' }, segni('sci'))), 'Casella grande', 'Se è giusta vinci lo spicchio.'],
+      [casella(G.CAT.sci.col), 'Casella colorata', s.modo === 'veloce' ? 'Anche qui vinci lo spicchio.' : 'Domanda senza spicchio.'],
       [casella('#e6e9f2', [svg('rect', { x: -9, y: -9, width: 18, height: 18, rx: 4, fill: '#10121a' }), [[-4, -4], [0, 0], [4, 4]].map(([cx, cy]) => svg('circle', { cx, cy, r: 2, fill: '#fff' }))]), 'Dado', 'Tiri di nuovo, senza domanda.'],
-      [casella('#f4f5f9', G.RUOTA.map((c, j) => svg('path', { d: spicchio(12, j), fill: G.CAT[c].col }))), 'Centro', 'Scegli tu la categoria della domanda.']];
+      [casella('#f4f5f9', G.RUOTA.map((c, j) => svg('path', { d: spicchio(12, j), fill: G.CAT[c].col }))), 'Centro', 'Scegli tu la categoria.']];
+    const voce2 = (titolo, ...x) => el('details', null, el('summary', null, el('span', { class: 'cresci' }, titolo)), el('div', null, x));
     const testa = el('h2', { tabindex: -1 }, 'Come si gioca');
     fuori.replaceChildren(el('div', { class: 'carta', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Come si gioca' }, testa,
-      el('p', null, 'Tira il dado, scegli una casella e rispondi entro 30 secondi. ', el('b', null, 'Giusto: tiri ancora. Sbagliato: tocca al prossimo.')),
+      el('p', null, 'Tira, scegli una casella e rispondi in 30 secondi. ', el('b', null, 'Giusto: tiri ancora. Sbagliato: tocca al prossimo.')),
       el('ul', { class: 'legenda' }, voci.map(([d, n, x]) => el('li', null, d, el('span', null, el('b', null, n), el('span', { class: 'nota2' }, x))))),
       el('h3', null, 'Per vincere'),
-      el('p', null, (G.soglia(s) < 6 ? 'Prendi 3 spicchi di colore diverso' : 'Prendi tutti e 6 gli spicchi') + (s.finale === 'rapido' ? ': vai subito al centro' : ', poi arriva al centro con il tiro esatto') + '. Gli avversari votano la categoria dell\'ultima domanda. Se sbagli non perdi gli spicchi.'),
-      s.altri && el('h3', null, 'Quando non tocca a te'), s.altri && el('p', null, 'Rispondi in segreto sul tuo telefono. Hai almeno 6 secondi, e almeno 3 dopo che ha risposto chi gioca; se avete risposto tutti si va avanti subito. Non vinci spicchi, ma ' + (s.salva ? 'guadagni punti per il Salvadanaio.' : 'conta per i premi finali.')),
-      s.salva && el('h3', null, 'Il Salvadanaio'), s.salva && el('p', null, 'Ogni risposta giusta quando non tocca a te vale 1 punto, 2 se chi gioca si gioca uno spicchio. Ne tieni al massimo 10. Nella domanda finale non si spende.'),
-      s.salva && el('ul', { class: 'legenda' }, G.spese(s).map(k => el('li', null, el('span', { class: 'numeretto' }, String(G.SPESE[k].p)), el('span', null, el('b', null, G.SPESE[k].n), el('span', { class: 'nota2' }, G.SPESE[k].d))))),
-      el('h3', null, 'I gironi'), el('p', null, 'Un girone finisce quando tutti hanno giocato un turno. Il primo è normale, poi arrivano le sorprese.'),
-      el('ul', { class: 'legenda' }, (s.salva ? ['casella', 'saldi', 'oro', 'terremoto'] : ['casella', 'terremoto']).map(t => el('li', null, segnoGirone(t, 34), el('span', null, el('b', null, GIRONI[t][0]), el('span', { class: 'nota2' },
-        t === 'casella' ? 'Nei gironi pari. Dentro può esserci ' + (s.salva ? '3 punti, ' : '') + 'un volo su uno spicchio che ti manca, due risposte tolte' + (s.salva ? ', un punto a tutti tranne te' : '') + ' o niente. Poi si risponde come sempre.' : t === 'terremoto' ? 'Ogni pedina finisce su una casella vicina, a caso.' : GIRONI[t][1].replace('In questo girone ogni', 'Ogni').replace('In questo girone chi', 'Chi')))))),
-      el('h3', null, 'Da toccare'), el('p', null, 'Una casella ti dice che cos\'è e quanto è lontana. La tua pedina rotonda ti dice quali spicchi hai. Le faccine in basso le vedono tutti.'),
-      el('p', null, 'Chi ne indovina tre di fila porta la corona, finché non sbaglia.'),
-      el('h3', null, 'Alla fine'), el('p', null, 'Oltre alla classifica ci sono i premi: a chi ha risposto meglio, a chi ha fatto più strada, a chi ci ha pensato troppo.'),
+      el('p', null, (G.soglia(s) < 6 ? 'Prendi 3 spicchi diversi' : 'Prendi tutti e 6 gli spicchi') + (s.finale === 'rapido' ? '' : ', arriva al centro col tiro esatto') + ' e indovina l\'ultima domanda: la categoria la votano gli avversari. Se sbagli, riprovi.'),
+      // il resto sta in voci chiuse: chi vuole le apre
+      s.altri && voce2('Quando non tocca a te', el('p', null, 'Rispondi in segreto: hai almeno 6 secondi, e 3 dopo la risposta di chi gioca. ' + (s.salva ? 'Ogni giusta vale 1 punto, 2 se è in palio uno spicchio. Massimo 10.' : 'Conta per i premi finali.'))),
+      s.salva && voce2('Spendere i punti', el('ul', { class: 'legenda' }, G.spese(s).map(k => el('li', null, el('span', { class: 'numeretto' }, String(G.SPESE[k].p)), el('span', null, el('b', null, G.SPESE[k].n), el('span', { class: 'nota2' }, { meta: 'Alla tua domanda.', scegli: 'Prima di tirare, una volta a turno.' }[k])))))),
+      voce2('Gironi e sorprese', el('p', null, 'Un girone è un turno a testa.'),
+        el('ul', { class: 'legenda' }, (s.salva ? ['casella', 'saldi', 'oro', 'terremoto'] : ['casella', 'terremoto']).map(t => el('li', null, segnoGirone(t, 34), el('span', null, el('b', null, GIRONI[t][0]), el('span', { class: 'nota2' },
+          { casella: 'Un regalo, ' + (s.salva ? 'una beffa ' : '') + 'o niente.', saldi: 'Mosse a 2 punti in meno.', oro: 'Punti doppi fuori turno.', terremoto: 'Le pedine si spostano.' }[t])))))),
+      voce2('Da toccare, corona e premi', el('p', null, 'Una casella ti dice che cos\'è, la tua pedina rotonda quali spicchi hai.'), el('p', null, 'Tre giuste di fila: corona, finché non sbagli. Alla fine, i premi.')),
       el('button', { class: 'primo', onclick: chiudi }, 'Chiudi')));
     fuori.classList.remove('nascosto'); fuori.scrollTop = 0; document.addEventListener('keydown', esc); testa.focus();
   }
