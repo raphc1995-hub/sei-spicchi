@@ -240,6 +240,31 @@ input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--accento)}
 #visi{display:flex;flex:1;min-width:0;padding:4px 14px 0 2px;align-items:center}
 #visi>span{flex:0 1 40px;min-width:0}
 #z-segrete #visi{padding:10px 20px 4px 4px}
+/* umori: a ferme (anche con «riduci movimento») la figura e' gia' quella finale; le animazioni ci arrivano */
+.giusta .corpo2{animation:saltello .5s .1s ease-out 2}
+@keyframes saltello{0%,100%{transform:none}15%{transform:scale(1.12,.84)}50%{transform:translateY(var(--su,-34%)) scale(.96,1.06)}85%{transform:scale(1.1,.88)}}
+.sbagliata .corpo2{animation:ribalta .6s .1s cubic-bezier(.3,1.4,.6,1) both}
+@keyframes ribalta{0%{transform:rotate(-180deg)}45%{transform:translateY(var(--su,-30%)) rotate(-90deg)}}
+.opzione.giusta .corpo2{animation-delay:calc(.1s + var(--n,0)*.07s)}
+.co{position:absolute;left:12%;bottom:80%;width:76%;pointer-events:none}
+.co.nuova{animation:incorona .7s .7s cubic-bezier(.3,1.5,.6,1) both}
+@keyframes incorona{from{transform:translateY(-22px) scale(1.8);opacity:0}}
+.co.caduta{opacity:0;animation:rotola 1.2s .2s ease-in}
+@keyframes rotola{0%{opacity:1;transform:none}25%{opacity:1;transform:translate(50%,-30%) rotate(70deg)}60%{opacity:1;transform:translate(150%,170%) rotate(300deg)}85%{opacity:1}100%{opacity:0;transform:translate(330%,170%) rotate(650deg)}}
+.torta{overflow:visible}
+/* chi ha scelto che cosa: i tondi sotto alla risposta, al posto dei nomi */
+.scelti{display:flex;align-items:center;height:24px;margin:6px 0 -1px 2px;--su:-16%}
+.scelti .fig{--l:24px}.scelti .fig+.fig{margin-left:3px}
+@media (min-height:760px){.scelti{height:30px}.scelti .fig{--l:30px}.scelti .reaz{width:32px;height:32px}}
+.scelti .co{bottom:72%}
+.scelti .reaz{left:calc(100% - 3px);top:-2px;width:27px;height:27px}
+.scelti .piu{font-size:14px;font-weight:800;margin-left:6px}
+.fascia{position:relative}.fascia>.slot{right:10px}
+.fascia .slot>.fig{--l:28px}.fascia .slot>.reaz{width:28px;height:28px}
+.vola{position:fixed;z-index:9;left:0;top:0;pointer-events:none}
+#z-tasca .punti{position:relative}
+.guadagno{position:absolute;left:30px;bottom:100%;color:var(--accento);font-weight:900;font-size:20px;text-shadow:0 0 4px var(--fondo),0 0 4px var(--fondo);animation:sale 1.6s both}
+@keyframes sale{0%{transform:translateY(20px) scale(.4);opacity:0}20%{transform:none;opacity:1}75%{transform:none;opacity:1}100%{transform:translateY(-8px);opacity:0}}
 /* faccine mandate dai giocatori: stanno accanto a chi le manda, mai sopra le risposte */
 .reaz{position:absolute;z-index:3;width:28px;height:28px;right:-12px;top:-13px;pointer-events:none;animation:reaz 2.6s both}
 .reaz svg{display:block;width:100%;height:100%;overflow:visible}
@@ -1678,6 +1703,29 @@ const Gioco = (function () {
     poi(T + 6000, function chiudi() { if (S.fase === 'esito' && volte++ < 12) poi(300, chiudi); else chiudiScena(); });
   }
 
+  // Chi ha appena preso la corona e chi l'ha appena persa, per l'esito che si sta guardando.
+  let corone = { passo: -1, su: [], giu: [] };
+  function segnaCorone(prima) {
+    if (S.fase !== 'esito') return;
+    const era = g => { const x = prima.gioc.find(y => y.p === g.p); return !!x && x.s.ser > 2; };
+    corone = { passo: S.passo, su: S.gioc.filter(g => g.s.ser > 2 && !era(g)).map(g => g.p), giu: S.gioc.filter(g => g.s.ser < 3 && era(g)).map(g => g.p) };
+  }
+  const coronaDi = g => corone.passo === S.passo && corone.su.includes(g.p) ? 'nuova' : corone.passo === S.passo && corone.giu.includes(g.p) ? 'caduta' : g.s.ser > 2 ? 'si' : '';
+  // I miei punti volano dalla risposta giusta al salvadanaio, sopra a tutto, senza spostare niente.
+  function monetaVola(pt) {
+    const da = document.querySelector('.opzione.giusta .lettera'), a = document.querySelector('#z-tasca .punti svg'), passo = S.passo;
+    if (!da || !a) return;
+    const arrivo = () => { const c = document.querySelector('#z-tasca .punti'); if (!c || S.passo !== passo) return; const p = el('span', { class: 'guadagno', 'aria-hidden': 'true' }, '+' + pt); c.append(p); setTimeout(() => p.remove(), 1600); suona('moneta'); };
+    if (menoMoto.matches || document.hidden || !a.animate) return arrivo();
+    const r = da.getBoundingClientRect(), q = a.getBoundingClientRect(), P = (x, y, s) => `translate(${x}px,${y}px) scale(${s})`;
+    for (let i = 0; i < Math.min(pt, 4); i++) {
+      const m = el('div', { class: 'vola' }, moneta(34)); document.body.append(m);
+      const finita = () => { if (!m.isConnected) return; m.remove(); if (!i) arrivo(); };
+      m.animate([{ transform: P(r.left - 3, r.top - 3, .3), opacity: 1 }, { transform: P(r.left - 3 + i * 22, r.top - 20, 1.3), offset: .32, easing: 'cubic-bezier(.5,0,.8,.5)' }, { transform: P(q.left - 3, q.top - 3, .82), opacity: 1 }], { duration: 800, delay: i * 110, fill: 'both' }).onfinish = finita;
+      setTimeout(finita, 1100 + i * 110);              // anche se i disegni sono sospesi
+    }
+  }
+
   // Una volta sola: solo quando l'esito arriva in diretta dopo un passo precedente.
   let festaT;
   function festeggia() {
@@ -1710,7 +1758,11 @@ const Gioco = (function () {
     cambioPasso = Date.now(); giro = null;
     if (S.fase === 'domanda') $('nota').classList.remove('su');
     if ((S.fase === 'domanda' || S.fase === 'esito') && G.indice(S, io) >= 0) ricorda();
-    if (prima && S.passo > prima.passo) { avviaCammino(prima); festeggia(); suoniDelPasso(prima); }
+    if (prima && S.passo > prima.passo) {
+      avviaCammino(prima); segnaCorone(prima); festeggia(); suoniDelPasso(prima);
+      const mio = S.fase === 'esito' && S.salva && !scena && S.esito.altri.find(x => x.p === io && x.pt > 0), passo = S.passo;
+      if (mio) setTimeout(() => { if (S && S.passo === passo) monetaVola(mio.pt); }, S.esito.preso ? 2300 : 500); // dopo la festa dello spicchio
+    }
     voceDelPasso();
     if (!S.ped.length || !['tira', 'categoria'].includes(S.fase)) return;
     if (siVota() && G.indicePed(S, io) >= 0 && G.indicePed(S, io) !== S.turno) vibra(); // il voto ha un tempo
@@ -1779,7 +1831,7 @@ const Gioco = (function () {
     for (const p of vive) {
       const { f, n, t } = inMostra[p], i = G.indice(S, p), k = G.indicePed(S, p), da = `animation-delay:${t - ora}ms`;
       const gia = e => [...e.children].some(x => x.dataset.reaz === String(n)), nuova = (cl, x) => el('span', { class: cl, 'data-reaz': n, style: da }, x || disegnoFaccina(f));
-      const qui = [...document.querySelectorAll('#z-pannello [data-chi],#z-tasca [data-chi]')].filter(e => e.dataset.chi === p);
+      const qui = [...document.querySelectorAll('#z-pannello [data-chi],#z-tasca [data-chi]')].filter(e => e.dataset.chi === p && !e.closest('.slot'));
       for (const e of qui) if (!gia(e)) e.append(nuova('reaz'));
       const slot = document.querySelector('#z-pannello .slot');
       if (!qui.length && slot && slot.dataset.n !== String(n)) { slot.dataset.n = n; slot.replaceChildren(el('span', { 'data-reaz': n, style: 'display:contents' }, figura(S.gioc[i], i), nuova('reaz'))); }
@@ -1980,7 +2032,33 @@ const Gioco = (function () {
     g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(.0001, t0 + dura);
     b.connect(f); f.connect(g); g.connect(dove || bus.eff); b.start(t0, Math.random() * .1, dura + .02);
   }
+  // Un verso: una nota che scivola da un'altezza all'altra. punti = [[secondi, hertz], ...]; trema = quante volte al secondo vibra.
+  function grido(t, punti, tipo, vol, trema, taglio) {
+    const o = ctx.createOscillator(), g = ctx.createGain(), f = ctx.createBiquadFilter(), t0 = ctx.currentTime + t, fine = punti[punti.length - 1][0];
+    o.type = tipo; f.type = 'lowpass'; f.frequency.value = taglio || 2600;
+    punti.forEach(([s, hz], i) => i ? o.frequency.exponentialRampToValueAtTime(hz, t0 + s) : o.frequency.setValueAtTime(hz, t0));
+    g.gain.setValueAtTime(.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + Math.min(.04, fine / 4)); g.gain.setValueAtTime(vol, t0 + fine * .6); g.gain.exponentialRampToValueAtTime(.0001, t0 + fine);
+    if (trema) { const l = ctx.createOscillator(), q = ctx.createGain(); l.frequency.value = trema; q.gain.value = punti[0][1] * .09; l.connect(q); q.connect(o.frequency); l.start(t0); l.stop(t0 + fine); }
+    o.connect(f); f.connect(g); g.connect(bus.eff); o.start(t0); o.stop(t0 + fine + .02);
+  }
+  // Allegro (ok) o triste, uno per animale nell'ordine di ANIMALI; il primo e' di chi usa l'iniziale.
+  const VERSI = [
+    (t, ok) => ok ? [[0, 700, 1050], [.16, 900, 1500]].forEach(([s, a, b]) => grido(t + s, [[0, a], [.13, b]], 'sine', .3)) : grido(t, [[0, 820], [.5, 300]], 'sine', .3, 7),
+    (t, ok) => ok ? grido(t, [[0, 520], [.12, 900], [.3, 760], [.42, 640]], 'sawtooth', .2, 0, 1900) : grido(t, [[0, 620], [.15, 700], [.75, 300]], 'sawtooth', .18, 6, 1500),
+    (t, ok) => ok ? [0, .19].forEach(s => { grido(t + s, [[0, 260], [.04, 480], [.13, 210]], 'sawtooth', .32, 0, 1500); soffio(t + s, .07, .25, 900); }) : grido(t, [[0, 640], [.2, 780], [.7, 420]], 'triangle', .26, 9),
+    (t, ok) => ok ? [0, .13, .26].forEach((s, i) => grido(t + s, [[0, 760 + i * 120], [.09, 1250 + i * 120]], 'triangle', .28)) : grido(t, [[0, 980], [.1, 1100], [.55, 380]], 'sawtooth', .14, 12, 2000),
+    (t, ok) => ok ? [0, .11, .22, .33].forEach((s, i) => grido(t + s, [[0, 1200 + i % 2 * 300], [.07, 1750]], 'sine', .24)) : [0, .24].forEach(s => grido(t + s, [[0, 1250], [.2, 720]], 'sine', .24)),
+    (t, ok) => ok ? [0, .2].forEach(s => grido(t + s, [[0, 300], [.07, 430], [.17, 330]], 'triangle', .36, 22)) : grido(t, [[0, 340], [.7, 170]], 'triangle', .36, 14),
+    (t, ok) => ok ? [0, .22].forEach(s => { grido(t + s, [[0, 190], [.07, 250]], 'square', .2, 42, 1300); grido(t + s + .08, [[0, 280], [.09, 340]], 'square', .2, 42, 1500); }) : grido(t, [[0, 230], [.6, 105]], 'square', .2, 26, 1000),
+    (t, ok) => ok ? [[0, .12], [.17, .12], [.34, .3]].forEach(([s, d]) => grido(t + s, [[0, 400], [d / 2, 460], [d, 410]], 'sine', .36)) : [[0, .25], [.32, .5]].forEach(([s, d]) => grido(t + s, [[0, 360], [d, 220]], 'sine', .36)),
+    (t, ok) => ok ? [0, .17, .34].forEach(s => { grido(t + s, [[0, 170], [.11, 260]], 'sawtooth', .28, 34, 1100); soffio(t + s, .09, .16, 700); }) : grido(t, [[0, 700], [.2, 1050], [.7, 420]], 'sawtooth', .16, 16, 2300),
+    (t, ok) => ok ? (grido(t, [[0, 110], [.2, 190], [.65, 85]], 'sawtooth', .42, 27, 800), soffio(t + .05, .5, .2, 420)) : grido(t, [[0, 330], [.2, 420], [.7, 190]], 'sawtooth', .22, 8, 1100),
+    (t, ok) => ok ? [0, .15, .3].forEach((s, i) => grido(t + s, [[0, 520 + i * 90], [.1, 640 + i * 90]], 'square', .15, 30, 1800)) : grido(t, [[0, 560], [.65, 260]], 'square', .15, 20, 1400)
+  ];
+  const muso = pub => { const g = S.gioc[G.indice(S, pub)]; return g ? g.a : 0; };
   const SUONI = {
+    verso(a, ok, t) { VERSI[a](t || 0, ok); },
+    moneta() { tono(0, 1319, .09, 'square', .1); tono(.08, 1760, .3, 'square', .1); },
     dado() { [0, .08, .15, .25, .38].forEach((t, i) => { soffio(t, .06, .9, 1900 - i * 200); tono(t, 240 - i * 25, .05, 'triangle', .25, 110); }); },
     pedina(passi, ogni) { for (let i = 1; i <= passi; i++) { tono(i * ogni - .03, 420 + i * 45, .07, 'triangle', .3, 260); soffio(i * ogni - .03, .03, .25, 1200); } },
     giusto() { tono(0, 660, .16, 'triangle', .35); tono(.12, 990, .3, 'triangle', .35); },
@@ -2008,7 +2086,10 @@ const Gioco = (function () {
     if (S.fase === 'muovi') suona('dado');
     if (giro && giro.cam) suona('pedina', giro.dado, Math.max(200, giro.cam - 100) / 1000 / giro.dado);
     else if (prima.fase === 'muovi' && S.turno === prima.turno && prima.ped[prima.turno] && S.ped[S.turno] && prima.ped[prima.turno].pos !== S.ped[S.turno].pos) suona('pedina', 1, .05);
-    if (S.fase === 'esito' && !scena) suona(S.vince !== null ? 'vittoria' : S.esito.preso ? 'spicchio' : S.esito.ok ? 'giusto' : 'sbagliato');
+    if (S.fase === 'esito' && !scena) {
+      suona(S.vince !== null ? 'vittoria' : S.esito.preso ? 'spicchio' : S.esito.ok ? 'giusto' : 'sbagliato');
+      suona('verso', muso(S.esito.chi || G.attivo(S)), S.esito.ok, S.esito.preso ? .95 : .5);
+    }
     if (['tira', 'categoria'].includes(S.fase) && (S.turno !== prima.turno || !prima.ped.length)) suona('turno');
   }
 
@@ -2345,7 +2426,7 @@ const Gioco = (function () {
     return el('span', { class: 'gettone', style: `background:${c[1]};color:${c[2]}`, 'aria-hidden': 'true' }, sigle(S.gioc)[i]);
   }
   // Occhi di ogni animale: [distanza dal centro, altezza, raggio, colore della pelle attorno]. Il primo vale per chi usa l'iniziale.
-  const OCCHI = [[4.4, -1.6, 2.3, ''], [3.9, -.3, 2.8, '#98a2b5'], [3.4, -1.6, 2.2, '#d99a55'], [4, -1.4, 2.2, '#f4742b'], [3.6, 1.6, 2.2, '#fff'], [4, -.3, 2.4, '#23262f'], [5, -6, 2.6, '#5fd35a'], [4, -1.2, 3.5, '#fff3d6'], [4.2, -2, 2.1, '#ffa6bf'], [2.9, -1.3, 2, '#ffc83d'], [3.3, -1.4, 2.2, '#fff']];
+  const OCCHI = [[4.4, -5.4, 2.3, ''], [3.9, -.3, 2.8, '#98a2b5'], [3.4, -1.6, 2.2, '#d99a55'], [4, -1.4, 2.2, '#f4742b'], [3.6, 1.6, 2.2, '#fff'], [4, -.3, 2.4, '#23262f'], [5, -6, 2.6, '#5fd35a'], [4, -1.2, 3.5, '#fff3d6'], [4.2, -2, 2.1, '#ffa6bf'], [2.9, -1.3, 2, '#ffc83d'], [3.3, -1.4, 2.2, '#fff']];
   // Quello che cambia sul muso: sonno = occhi chiusi, giusta = occhiali da sole, sbagliata = occhi a croce (poi si capovolge tutto).
   function umoreSulMuso(a, umore) {
     const [x, y, r, pelle] = OCCHI[a], t = (d, c, w, fill) => svg('path', { d, fill: fill || 'none', stroke: c, 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
@@ -2354,7 +2435,7 @@ const Gioco = (function () {
       return [t(`M${-x - w} ${y - 1.6}L-9.8 ${y - 2.4}M${x + w} ${y - 1.6}L9.8 ${y - 2.4}M-1.5 ${y - 1.9}H1.5`, NERO, 1.5), t(lente(-1) + lente(1), '#fff', .7, NERO), t([-1, 1].map(s => `M${s * x - w * .45} ${y - 1.2}L${s * x - w * .75} ${y + .5}`).join(''), '#8fd0ff', 1)];
     }
     if (umore === 'sonno') return a ? [-1, 1].map(s => [svg('ellipse', { cx: s * x, cy: y, rx: r, ry: r, fill: pelle }), t(`M${s * x - r * .8} ${y}Q${s * x} ${y + r * .9} ${s * x + r * .8} ${y}`, a === 5 ? '#fff' : NERO, 1.2)]) : null;
-    if (umore === 'sbagliata') { const q = r * .55; return [-1, 1].map(s => [svg('circle', { cx: s * x, cy: y, r, fill: '#fff', stroke: NERO, 'stroke-width': .6 }), t(`M${s * x - q} ${y - q}L${s * x + q} ${y + q}M${s * x + q} ${y - q}L${s * x - q} ${y + q}`, NERO, 1.3)]); }
+    if (umore === 'sbagliata' && a) { const q = r * .55; return [-1, 1].map(s => [svg('circle', { cx: s * x, cy: y, r, fill: '#fff', stroke: NERO, 'stroke-width': .6 }), t(`M${s * x - q} ${y - q}L${s * x + q} ${y + q}M${s * x + q} ${y - q}L${s * x - q} ${y + q}`, NERO, 1.3)]); }
     return null;
   }
   const disegnoCorona = () => svg('svg', { class: 'corona', viewBox: '-12 -9 24 16', 'aria-hidden': 'true' }, svg('path', { d: 'M-9 6L-10.6 -4L-5 0L0 -7.4L5 0L10.6 -4L9 6Z', fill: '#ffd23f', stroke: NERO, 'stroke-width': 1.3, 'stroke-linejoin': 'round' }),
@@ -2362,23 +2443,25 @@ const Gioco = (function () {
   // Una persona (o una pedina) in un tondo. o = { lato, umore, corona: '' | 'si' | 'nuova' | 'caduta', cl }
   function figura(g, i, o = {}) {
     const c = G.COLORI[g.c], u = o.umore || '', corona = o.corona === undefined ? g.s && g.s.ser > 2 ? 'si' : '' : o.corona, s = g.a ? '' : o.sigla || sigle(S.gioc)[i];
-    const dentro = [g.a ? animale(g.a) : svg('text', { y: s.length > 1 ? 5 : 6.4, 'text-anchor': 'middle', 'font-size': s.length > 1 ? 14 : 18, 'font-weight': 800, fill: c[2] }, s), umoreSulMuso(g.a, u)], pelle = g.a ? OCCHI[g.a][3] : c[1];
+    const su = u === 'giusta' ? 4 : 0, dentro = [g.a ? animale(g.a) : svg('text', { y: (s.length > 1 ? 5 : 6.4) + su, 'text-anchor': 'middle', 'font-size': (s.length > 1 ? 14 : 18) - su, 'font-weight': 800, fill: c[2] }, s), umoreSulMuso(g.a, u)], pelle = g.a ? OCCHI[g.a][3] : c[1];
     return el('span', { class: 'fig ' + (u ? u + ' ' : '') + (o.cl || ''), style: o.lato ? `--l:${o.lato}px` : null, 'data-chi': g.p || null, 'aria-hidden': 'true' },
-      el('span', { class: 'corpo2' }, svg('svg', { viewBox: '-15.5 -15.5 31 31' }, u === 'sbagliata' && [-1, 1].map(x => svg('ellipse', { cx: x * 6.4, cy: -14, rx: 2.7, ry: 4, transform: `rotate(${x * 16} ${x * 6.4} -14)`, fill: pelle, stroke: NERO, 'stroke-width': 1.1 })),
-        svg('circle', { r: 14.6, fill: c[1], stroke: g.p === io && !o.cl ? '#ffd23f' : '#fff', 'stroke-width': 1.8 }), u === 'sbagliata' ? svg('g', { transform: 'rotate(180)' }, dentro) : dentro)),
+      el('span', { class: 'corpo2' }, svg('svg', { viewBox: '-15.5 -15.5 31 31' }, u === 'sbagliata' && g.a > 0 && [-1, 1].map(x => svg('ellipse', { cx: x * 6.4, cy: -14, rx: 2.7, ry: 4, transform: `rotate(${x * 16} ${x * 6.4} -14)`, fill: pelle, stroke: NERO, 'stroke-width': 1.1 })),
+        svg('circle', { r: 14.6, fill: c[1], stroke: g.p === io && !o.cl ? '#ffd23f' : '#fff', 'stroke-width': 1.8 }), u === 'sbagliata' ? svg('g', { transform: g.a ? 'rotate(180)' : 'rotate(112)' }, dentro) : dentro)),
       u === 'sonno' && el('span', { class: 'zz' }, 'zz'), corona && el('span', { class: 'co ' + corona }, disegnoCorona()));
   }
   const punto = (r, gradi) => { const a = (gradi - 90) * Math.PI / 180; return [r * Math.cos(a), r * Math.sin(a)]; };
   const f2 = p => p.map(x => x.toFixed(2)).join(' ');
   // La pedina: bordo e centro del colore del giocatore, con la sua iniziale; attorno i sei spicchi, accesi se vinti.
   const spicchio = (q, j) => `M0 0L${f2(punto(q, j * 60 - 30))}A${q} ${q} 0 0 1 ${f2(punto(q, j * 60 + 30))}Z`;
+  const inSerie = p => !S.squadre && (S.gioc[G.indice(S, p.m[0])] || { s: {} }).s.ser > 2; // tre giuste di fila: la corona
+  const coronaSopra = (y, k) => { const c = disegnoCorona(); return svg('g', { transform: `translate(0 ${y.toFixed(1)}) scale(${k.toFixed(3)})` }, [...c.childNodes]); };
   function pedina(p, i, r) {
     const c = G.COLORI[p.c], q = r * .84, s = sigle(S.ped)[i];
     return [svg('circle', { r, fill: c[1], stroke: '#10121a', 'stroke-width': r * .08 }),
       G.RUOTA.map((k, j) => svg('path', { d: spicchio(q, j),
         fill: p.sp.includes(k) ? G.CAT[k].col : '#232838', stroke: '#10121a', 'stroke-width': r * .07 })),
       svg('circle', { r: r * (p.a ? .56 : .43), fill: c[1], stroke: '#10121a', 'stroke-width': r * .08 }),
-      p.a ? animale(p.a, r * .0385) : svg('text', { y: r * (s.length > 1 ? .16 : .2), 'text-anchor': 'middle', 'font-size': r * (s.length > 1 ? .46 : .56), 'font-weight': 800, fill: c[2] }, s)];
+      p.a ? animale(p.a, r * .0385) : svg('text', { y: r * (s.length > 1 ? .16 : .2), 'text-anchor': 'middle', 'font-size': r * (s.length > 1 ? .46 : .56), 'font-weight': 800, fill: c[2] }, s), inSerie(p) && coronaSopra(-r * 1.02, r * .052)];
   }
   const torta = (p, i, lato) => svg('svg', { class: 'torta', width: lato, height: lato, viewBox: '-21 -21 42 42', role: 'img',
     'aria-label': 'Pedina di ' + p.n + ', spicchi: ' + (p.sp.map(catN).join(', ') || 'nessuno') }, pedina(p, i, 20));
@@ -2716,10 +2799,11 @@ const Gioco = (function () {
   }
   function segnaposto(p, i, r, suo) {
     const c = G.COLORI[p.c], s = sigle(S.ped)[i];
+    const re = inSerie(p) && coronaSopra(-16, .95);
     return svg('g', { class: 'corpo' }, suo && svg('path', { class: 'alone', fill: 'none', stroke: '#fff', 'stroke-width': 11, 'stroke-linejoin': 'round' }),
       svg('path', { stroke: '#10121a', 'stroke-width': 5.5, 'stroke-linejoin': 'round' }), svg('path', { stroke: suo ? '#fff' : '#a4a9b8', 'stroke-width': 3, 'stroke-linejoin': 'round' }),
       svg('path', { fill: c[1] }), !suo && svg('path', { fill: '#10121a', opacity: .24 }), // le altre: opache ma piu' spente
-      p.a ? svg('g', { 'data-k': (r / 13.4).toFixed(3) }, animale(p.a)) : svg('text', { 'font-size': r * (s.length > 1 ? .95 : 1.25), fill: c[2] }, s));
+      p.a ? svg('g', { 'data-k': (r / 13.4).toFixed(3) }, animale(p.a)) : svg('text', { 'font-size': r * (s.length > 1 ? .95 : 1.25), fill: c[2] }, s), re && svg('g', { 'data-k': (r / 13.4).toFixed(3) }, re));
   }
 
   // Movimento della pedina: v = [x, y della punta, x, y della testa rispetto alla punta].
@@ -2866,7 +2950,7 @@ const Gioco = (function () {
     const ordine = JSON.stringify([S.ped.map(x => x.pos), tab.ostacoli]);
     if (tab.ordine !== ordine) { tab.ordine = ordine; tab.posti = disponi(S.ped.map(x => { const l = luogo(x.pos); return [l.x, l.y]; }), r, tab.ostacoli); }
     S.ped.forEach((x, i) => {
-      const { x: cx, y: cy } = luogo(x.pos), suo = i === S.turno, rp = suo || S.ped.length < 5 ? r : r * .76, f = [x.c, x.a, i, rp, suo].join('|'), v = [cx, cy, ...tab.posti[i]];
+      const { x: cx, y: cy } = luogo(x.pos), suo = i === S.turno, rp = suo || S.ped.length < 5 ? r : r * .76, f = [x.c, x.a, i, rp, suo, inSerie(x)].join('|'), v = [cx, cy, ...tab.posti[i]];
       let e = tab.ped[x.k];
       if (!e) { e = tab.ped[x.k] = svg('g', { class: 'pedina' }); tab.pedine.append(e); }
       if (e.dataset.f !== f) {
@@ -2914,7 +2998,7 @@ const Gioco = (function () {
       return el('button', { disabled: blocco, onclick: () => fai('muovi', { a }) }, el('span', { class: 'numeretto' }, String(k + 1)),
         el('span', { class: 'cresci' }, n.c && etichetta(n.c), d && el('span', { class: 'nota2' + (['Vale lo spicchio', 'Casella misteriosa'].includes(d) ? ' vale' : '') }, d)));
     })));
-    zona('elenco', [S.ped, persone, S.turno, S.modo], () => el('ul', { class: 'elenco', 'aria-label': 'Pedine' },
+    zona('elenco', [S.ped, persone, S.turno, S.modo, S.ped.map(inSerie)], () => el('ul', { class: 'elenco', 'aria-label': 'Pedine' },
       S.ped.map((x, i) => el('li', { class: (i === S.turno ? 'turno' : '') + (pedAccesa(x) ? '' : ' via') }, torta(x, i, 44),
         el('span', { class: 'cresci' }, el('span', { class: 'nome' }, x.n), i === mia && (S.squadre ? ' (la tua)' : ' (tu)'),
           !pedAccesa(x) && el('span', { class: 'stacco' }, S.squadre ? ' scollegata' : ' scollegato'),
@@ -2924,7 +3008,7 @@ const Gioco = (function () {
     document.body.classList.toggle('con-tasca', barra); document.body.classList.toggle('in-esito', esito);
     // le faccine: tutte e quattro dove la barra e' libera, altrimenti dietro a un tasto che le apre al posto della barra
     const aperte = facceSu === S.passo, libera = !esito && !mostra1 && !(fila && !sotto), apriFacce = () => el('button', { class: 'apri', 'aria-label': 'Manda una faccina', onclick: () => { facceSu = S.passo; ridisegna(); } }, disegnoFaccina(0));
-    zona('tasca', [S.salva, barra, miei(), mostra1 && [utile, no, G.prezzo(S, utile), blocco], esito && [posso, blocco, S.vince], S.gir.tipo, S.passo, S.pausa, aperte, libera, fila && !sotto, libera && mia >= 0 && S.ped[mia]], () => barra && el('div', { class: 'riga' }, aperte
+    zona('tasca', [S.salva, barra, miei(), mostra1 && [utile, no, G.prezzo(S, utile), blocco], esito && [posso, blocco, S.vince], S.gir.tipo, S.passo, S.pausa, aperte, libera, fila && !sotto, libera && mia >= 0 && [S.ped[mia], inSerie(S.ped[mia])]], () => barra && el('div', { class: 'riga' }, aperte
       ? [el('div', { class: 'facce4 sole' }, tastiFacce()), el('button', { class: 'apri', 'aria-label': 'Chiudi le faccine', onclick: () => { facceSu = null; ridisegna(); } }, '✕')]
       : [libera && torta(S.ped[mia], mia, 44),
         S.salva && el('span', { class: 'punti', 'aria-label': 'Salvadanaio: ' + puntiDi(miei()) }, moneta(28), String(miei())),
@@ -3016,15 +3100,18 @@ const Gioco = (function () {
       if (E.preso) poi = (tu ? 'Prendi' : chi(p) + ' prende') + ' lo spicchio di ' + catN(E.preso) + '. ';
       poi += E.centro ? (tu ? 'Vai' : 'Va') + ' al centro: al prossimo turno, domanda finale.' : (tu ? 'Tiri' : 'Tira') + ' ancora.';
     }
+    const ritratto = (x, umore, n, lato) => { const g = S.gioc[G.indice(S, x)], z = figura(g, G.indice(S, x), { umore, corona: coronaDi(g), lato }); z.style.setProperty('--n', n || 0); return z; }, lui = E.chi || G.attivo(S);
     const solo = E.solo && `Solo ${E.solo.p === io ? 'tu' : nomeDi(E.solo.p)} ${E.solo.sa ? 'la' : 'NON la'} ${E.solo.p === io ? 'sapevi' : 'sapeva'}!`;
     // in cima chi ha risposto e com'e' andata; «Avanti» sta nella barra in basso, sempre in vista
-    return carta(el('div', { class: 'fascia bassa', style: `background:${G.CAT[D.c].col};color:${G.CAT[D.c].t}` }, icona(D.c, 20), el('span', { class: 'cresci' }, G.CAT[D.c].n), D.fin && el('span', null, 'Finale')),
-      el('div', { class: 'riga' }, torta(p, S.turno, 48), el('div', { class: 'cresci' }, el('h2', { class: E.ok ? 'buono' : 'male' }, verdetto), el('p', { class: 'guida' }, poi)), el('span', { class: 'secondi', id: 'fra', 'aria-live': 'off' }, '')),
+    return carta(el('div', { class: 'fascia bassa', style: `background:${G.CAT[D.c].col};color:${G.CAT[D.c].t}` }, icona(D.c, 20), el('span', { class: 'cresci' }, G.CAT[D.c].n), D.fin && el('span', null, 'Finale'), el('span', { class: 'slot' })),
+      el('div', { class: 'riga' }, ritratto(lui, E.ok ? 'giusta' : 'sbagliata', 0, 48), el('div', { class: 'cresci' }, el('h2', { class: E.ok ? 'buono' : 'male' }, verdetto), el('p', { class: 'guida' }, poi)), el('span', { class: 'secondi', id: 'fra', 'aria-live': 'off' }, '')),
       solo && el('p', { class: 'solo' }, solo),
       mio && el('div', { class: 'riga mio ' + (mio.i === E.giusta ? 'buono' : 'male') }, mio.i === E.giusta && S.salva && moneta(22), el('b', null, mio.i !== E.giusta ? 'La tua era sbagliata' : 'La tua era giusta' + (!S.salva ? '' : mio.pt ? ': +' + puntiDi(mio.pt) : ': salvadanaio pieno'))),
       el('p', { class: 'domanda' }, D.q), el('div', { class: 'opzioni' }, D.o.map((o, i) => {
-        const giusta = i === E.giusta, scelta = i === E.scelta, altri = E.altri.filter(x => x.i === i).map(x => x.p === io ? 'tu' : nomeDi(x.p)), lista = [...(scelta ? [tocca ? 'tu' : nome] : []), ...altri];
-        return el('div', { class: 'opzione' + (giusta ? ' giusta' : scelta ? ' errata' : '') }, el('span', { class: 'lettera' }, lett[i]), el('span', { class: 'cresci' }, o, lista.length > 0 && el('span', { class: 'nota2' }, lista[0][0].toUpperCase() + lista[0].slice(1) + (lista.length > 1 ? ', ' + lista.slice(1).join(', ') : ''))),
+        const giusta = i === E.giusta, scelta = i === E.scelta, conta = x => (x === io ? 2 : 0) + (x === E.chi ? 1 : 0); // io e chi giocava non finiscono mai nel «+4»
+        const lista = [...(scelta && E.chi ? [E.chi] : []), ...E.altri.filter(x => x.i === i).map(x => x.p)].sort((a, b) => conta(b) - conta(a)), vede = lista.length > 5 ? lista.slice(0, 5) : lista;
+        return el('div', { class: 'opzione' + (giusta ? ' giusta' : scelta ? ' errata' : '') }, el('span', { class: 'lettera' }, lett[i]), el('span', { class: 'cresci' }, o, lista.length > 0 && el('span', { class: 'scelti', role: 'img', 'aria-label': lista.map(x => x === io ? 'tu' : nomeDi(x)).join(', ') },
+            vede.map((x, n) => ritratto(x, giusta ? 'giusta' : 'sbagliata', n)), lista.length > 5 && el('span', { class: 'piu' }, '+' + (lista.length - 5)))),
           (giusta || scelta) && el('span', { class: 'verdetto ' + (giusta ? 'buono' : 'male') }, giusta ? 'Giusta' : 'Sbagliata'));
       })));
   }
